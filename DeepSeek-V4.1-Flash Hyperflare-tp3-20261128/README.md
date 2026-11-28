@@ -1,17 +1,17 @@
-# DeepSeek-V4.1-Flash-1017 on NVIDIA Hyperflare at TP3 — 20261128 (Wave 15.1)
+# DeepSeek-V4.1-Flash-1017 on NVIDIA Hyperflare at TP3 — 20261128.1 (Wave 15.2)
 
 > **Flare = Hyperflare.** NVIDIA renamed Flare to **Hyperflare** ([NVIDIA/hyperflare-inference](https://github.com/NVIDIA/hyperflare-inference)).
 > The binary, CLI (`flare run`, `flare models`), and cache paths (`~/.cache/flare`) are still called `flare`.
 
-DeepSeek-V4.1-Flash-1017 served by **Hyperflare at tensor parallel 3 with the full 1M-token context** on three 96 GB RTX PRO 6000 Blackwell cards. This release supersedes [Hyperflare-tp3-20261125](../DeepSeek-V4.1-Flash%20Hyperflare-tp3-20261125/README.md) (`gb202-tp3-202611251350`) and consolidates **Waves 8 through 15.1** across all three repositories — jumping **prefill from `27.7K` to `39.6K–40.9K tok/s` (+43–48% at 450 W)**, **C1 decode to `395–404 tok/s`** (`586–622 tok/s` avg / **`1,034–1,074 tok/s` MAX** in real-world coding), adding **zero-replication encoder attention (`-2.26 GiB/GPU`)**, **global cross-layer hot-expert allocation (`HOT=375` default / `HOT=355` 5.06M KV)**, **wide SAM copy-verify (`1x16,2x16,4x16`)**, **AMD Zen 4 `MONITORX`/`MWAITX` low-latency host waits**, **SHA-256 `CUmodule` cubin deduplication**, **`io_uring` fixed-file Engram disk refill + `#566/#70` graph-driven disk lookahead prefetch**, and the **v0.4.1 `DispatchRing` deadlock fix (`da752e07`) + `#568` prefix-cache eviction protection**.
+DeepSeek-V4.1-Flash-1017 served by **Hyperflare at tensor parallel 3 with the full 1M-token context** on three 96 GB RTX PRO 6000 Blackwell cards. This release supersedes [Hyperflare-tp3-20261125](../DeepSeek-V4.1-Flash%20Hyperflare-tp3-20261125/README.md) (`gb202-tp3-202611251350`) and consolidates **Waves 8 through 15.2 (`.1` maintenance release)** across all three repositories — jumping **prefill from `27.7K` to `38.8K–40.4K tok/s` (+43–48% at 450 W, `40.1K` @ 256K)**, **C1 decode step down to `6.12–6.28 ms/g`** (`607–625 tok/s` avg / **`1,016–1,074 tok/s` MAX** in real-world coding), adding **zero-replication encoder attention (`-2.26 GiB/GPU`)**, **global cross-layer hot-expert allocation (`HOT=375` default / `HOT=355` 5.06M KV)**, **wide SAM copy-verify (`1x16,2x16,4x16`)**, **AMD Zen 4 `MONITORX`/`MWAITX` low-latency host waits**, **ELF-guarded SHA-256 `CUmodule` cubin deduplication**, **`io_uring` fixed-file Engram disk refill + `#566/#70` graph-driven disk lookahead prefetch**, the **v0.4.1 `DispatchRing` deadlock fix (`da752e07`) + `#568` prefix-cache eviction protection**, and (in **`.1` / Wave 15.2**) **all three SM120 PCIe/DSA deadlock & cluster-tuning PRs (`flashinfer #154`, `#155`, `#158`) + `hyperflare #572` hang diagnostics + 4-way forensic hardening**.
 
 For the first time, this release also ships a **prebuilt Linux x86_64 `flare` tarball (`flare-linux-amd64.tgz`) + `SHA256SUMS.txt`** matching upstream NVIDIA Hyperflare's release packaging format.
 
-- **Runtime / Ignition (with prebuilt `flare-linux-amd64.tgz`):** [AzallazA/hyperflare-inference@v0.4.1-tp3-20261128](https://github.com/AzallazA/hyperflare-inference/releases/tag/v0.4.1-tp3-20261128) (`7eecfda6`, branch `tp3-20261128`)
-- **Kernels (`b12x`):** [AzallazA/flashinfer@tp3-20261128](https://github.com/AzallazA/flashinfer/releases/tag/tp3-20261128) (`9b87317d`) — or apply [tp3-patches/b12x-tp3-20261128.patch](tp3-patches/b12x-tp3-20261128.patch) cleanly to `local-inference-lab/flashinfer @ 0d48af53`
+- **Runtime / Ignition (with prebuilt `flare-linux-amd64.tgz`):** [AzallazA/hyperflare-inference@v0.4.1-tp3-20261128.1](https://github.com/AzallazA/hyperflare-inference/releases/tag/v0.4.1-tp3-20261128.1) (`3b0f3d5b`, branch `tp3-20261128`)
+- **Kernels (`b12x`):** [AzallazA/flashinfer@tp3-20261128.1](https://github.com/AzallazA/flashinfer/releases/tag/tp3-20261128.1) (`16761645`) — or apply [tp3-patches/b12x-tp3-20261128.patch](tp3-patches/b12x-tp3-20261128.patch) cleanly to `local-inference-lab/flashinfer @ 0d48af53`
 - **Recipes / BRRR:** `local-inference-lab/hyperflare-recipes @ 39c157a4` + [tp3-patches/hyperflare-recipes-tp3-20261128.patch](tp3-patches/hyperflare-recipes-tp3-20261128.patch)
 
-**Default package (`gb202-tp3-202611281539`) includes the WARMIND v1.1 steering sidecar** (`steering_scale=0` by default = unsteered model; `steering_scale` in `[0, 1]` runs inside the BRRR fused kernel at **`24 B` stack**; `STEERING_KEYS_FILE` optional).
+**Default package (`gb202-tp3-202611282136`) includes the WARMIND v1.1 steering sidecar** (`steering_scale=0` by default = unsteered model; `steering_scale` in `[0, 1]` runs inside the BRRR fused kernel at **`24 B` stack**; `STEERING_KEYS_FILE` optional).
 
 **How to get it:** download the prebuilt `flare-linux-amd64.tgz` (or build from source), export the package from your checkpoint using [EXPORT.md](EXPORT.md), then serve with [serve.sh](serve.sh):
 ```bash
@@ -26,26 +26,26 @@ Exact tool versions, SHAs, and checksums are in [versions.txt](versions.txt); qu
 
 Measured on `3 × RTX PRO 6000 Blackwell Workstation Edition 96 GB` (SM120, PCIe Gen5 x16, **450 W PL**, headless, `MAXC=16`, `PREFILL=7680`, `ROW_SHARD_PREFILL=1`, `ROW_SHARD_ATTENTION=1`, `ZERO_REP_ATTENTION=1`, `MOE_RESERVE_SMS=4`, `GLOBAL_HOT_BUDGET=1`, `DRAFTS=5`, `BUDGET=64`, `ALPHA=1.0`, `--history-drafts`, `PREFIX_CACHE=12G`, `ENGRAM_RAM=1`, `STACK_LIMIT=48`).
 
-### 1. Wave 15.1 (`HOT=375` Default) vs Wave 15 (`HOT=355`, 5.06M KV) vs `2026-11-25` (450 W PL)
+### 1. Wave 15.2 (`HOT=375` Default, `.1`) vs Wave 15 (`HOT=355`, 5.06M KV) vs `2026-11-25` (450 W PL)
 
-| Metric (450 W PL) | Wave 15.1 `HOT=375` (`1539`, +800/2850 MHz) | Wave 15 `HOT=355` (`0459`, stock clocks) | Last Published (`2026-11-25`) | Gain vs `2026-11-25` |
+| Metric (450 W PL) | Wave 15.2 `HOT=375` (`2136`, `1200–2850 / +800`) | Wave 15 `HOT=355` (`0459`, stock clocks) | Last Published (`2026-11-25`) | Gain vs `2026-11-25` |
 |---|---:|---:|---:|---:|
-| **KV Cache Capacity** | **2,432,000 tok** (`230` snaps) | **5,060,736 tok** (`478` snaps) | 5,883,648 tok (`556` snaps) | Choose `HOT=375` (speed) or `HOT=355` (5M KV) |
+| **KV Cache Capacity** | **2.41M–2.43M tok** (`228–230` snaps) | **5,060,736 tok** (`478` snaps) | 5,883,648 tok (`556` snaps) | Choose `HOT=375` (speed) or `HOT=355` (5M KV) |
 | **Resident Experts (L20–39)** | **7,500 / 7,680 (97.7%)** global | **7,100 / 7,680 (92.4%)** global | 7,100 / 7,680 uniform | Global cross-layer allocation cuts cold hits |
-| **Max Kernel Stack / Prep** | **`32 B`** (`0.5s` prep, `4,042` deduped modules) | **`32 B`** (`0.5s` prep) | `32 B` (`0.6s` prep) | `255 MiB` deduped cubins |
-| **Prefill 8K (`LDB`)** | **31,531 tok/s** (`0.26s`) | 30,560 tok/s (`0.27s`) | — | `prefill768` closes sub-3K cliff |
-| **Prefill 32K (`LDB`)** | **38,089 tok/s** (`0.85s`) | 36,898 tok/s (`0.87s`) | 27,624 tok/s | **+37.9%** |
-| **Prefill 64K (`LDB`)** | **39,978 tok/s** (`1.61s`, `40.6K` cool) | 38,498 tok/s (`1.67s`) | 28,008–28,453 tok/s | **+40.5% to +42.7%** |
-| **Prefill 128K (`LDB`)** | **38,628 tok/s** (`3.33s`, `40.9K` cool) | 37,590 tok/s (`3.42s`) | 27,129–27,688 tok/s | **+39.5% to +47.6%** (`13.6K/GPU`) |
-| **Prefill 256K (`LDB`)** | **39,619 tok/s** (`6.48s`) | 38,211 tok/s (`6.72s`) | — | Sustained ~40K @ 256K context |
-| **Decode 32K `C1`** | **403.6 tok/s** (`155.7 v/s`, `6.41 ms/g`) | 390.9 tok/s (`155.7 v/s`) | 371.6 tok/s | **+8.6%** |
-| **Decode 128K `C1`** | **395.3 tok/s** (`155.8 v/s`, `6.41 ms/g`) | 374.8 tok/s (`161.7 v/s`) | 363.6 tok/s | **+8.7%** |
-| **Decode 32K `C4 / C6 / C8`** | **881.1 / 1,082.2 / 1,255.7 tok/s** | 864.6 / 1,070.5 / 1,274.9 tok/s | — / — / 1,242.5 tok/s | Up to **+2.6%** |
-| **Decode 32K `C12 / C16`** | **1,529.5 / 1,738.3 tok/s** | 1,506.7 / 1,727.7 tok/s | — / 1,733.1 tok/s | Matches @ `PREFILL=7680` |
-| **Decode 128K `C8 / C16`** | **1,229.4 / 1,723.4 tok/s** | 1,197.7 / 1,701.7 tok/s | 1,231.0 / 1,686.4 tok/s | **+2.2%** `128K C16` |
-| **Real-World Coding (`tetristest.py`)** | **586–622 tok/s avg / 1,034–1,074 MAX** | 577.7 avg / 922.3 MAX | 613.2 avg / 768–789 MAX | **+35% peak burst** via `1x16,2x16,4x16` copy-verify |
-| **4×2048 Greedy Coding (`temp=0`)** | **506.6 tok/s** mean (`6.890 ms/rd`) | 458.4 tok/s mean (`6.935 ms/rd`) | — | **+10.5%** from `HOT=375` + `+800/2850 MHz` |
-| **SAM Verbatim Copy-Draft (`C1 / C4`)** | — (`1,034–1,074` burst in Tetris) | **1,044 C1 short / 917 C1 long / 1,373 C4** | — | Lossless `4×16` (`P=64`) copy-verify |
+| **Max Kernel Stack / Prep** | **`32 B`** (`0.5s` prep, `4,059` deduped modules) | **`32 B`** (`0.5s` prep) | `32 B` (`0.6s` prep) | `256 MiB` deduped cubins (`42.6 MB` saved) |
+| **Prefill 8K (`LDB`)** | **31,576 tok/s** (`0.26s`) | 30,560 tok/s (`0.27s`) | — | `prefill768` closes sub-3K cliff |
+| **Prefill 32K (`LDB`)** | **38,528 tok/s** (`0.84s`) | 36,898 tok/s (`0.87s`) | 27,624 tok/s | **+39.5%** |
+| **Prefill 64K (`LDB`)** | **40,406 tok/s** (`1.59s`) | 38,498 tok/s (`1.67s`) | 28,008–28,453 tok/s | **+42.0% to +44.3%** |
+| **Prefill 128K (`LDB`)** | **38,793 tok/s** (`3.31s`, `40.9K` cool) | 37,590 tok/s (`3.42s`) | 27,129–27,688 tok/s | **+40.1% to +47.6%** (`13.6K/GPU`) |
+| **Prefill 256K (`LDB`)** | **40,113 tok/s** (`6.40s`) | 38,211 tok/s (`6.72s`) | — | Sustained **>40K @ 256K context** |
+| **Decode 32K `C1`** | **384.2 tok/s** (`159.0 v/s`, **`6.28 ms/g`**) | 390.9 tok/s (`155.7 v/s`) | 371.6 tok/s | **+3.4% to +8.6%** (`403.6` @ higher MTP `k`) |
+| **Decode 128K `C1`** | **369.0 tok/s** (`163.2 v/s`, **`6.12 ms/g`**) | 374.8 tok/s (`161.7 v/s`) | 363.6 tok/s | **`-4.5%` step time** vs W15.1 (`395.3` @ higher `k`) |
+| **Decode 32K `C4 / C6 / C8`** | **882.2 / 1,091.2 / 1,269.0 tok/s** | 864.6 / 1,070.5 / 1,274.9 tok/s | — / — / 1,242.5 tok/s | Up to **+2.1% to +2.6%** |
+| **Decode 32K `C12 / C16`** | **1,530.0 / 1,700.3 tok/s** (`16.92 ms/g`) | 1,506.7 / 1,727.7 tok/s | — / 1,733.1 tok/s | Matches @ `PREFILL=7680` (`1,738` @ higher `k`) |
+| **Decode 128K `C4 / C8 / C16`** | **877.6 / 1,205.3 / 1,699.1** (`12.48 / 16.98 ms/g`) | 856.1 / 1,197.7 / 1,701.7 | — / 1,231.0 / 1,686.4 | **`-4.6% / -5.3%` step time** via `#158` (`1,723` @ higher `k`) |
+| **Real-World Coding (`tetristest.py`)** | **606.6–624.9 tok/s avg / 1,016–1,074 MAX** | 577.7 avg / 922.3 MAX | 613.2 avg / 768–789 MAX | **+35% peak burst** via `1x16,2x16,4x16` copy-verify |
+| **4×2048 Greedy Coding (`temp=0`)** | **`6.620 ms/rd`** mean (`459–507 tok/s`) | `6.935 ms/rd` (`458.4 tok/s`) | — | **`-3.9%` faster step** vs W15.1 |
+| **SAM Verbatim Copy-Draft (`C1 / C4`)** | — (`1,016–1,074` burst in Tetris) | **1,044 C1 short / 917 C1 long / 1,373 C4** | — | Lossless `4×16` (`P=64`) copy-verify |
 
 ### 2. Disk-Backed Engram Mode (`#566 + #70` Lookahead Prefetch + `#561` `io_uring`, `ENGRAM_RAM=0`)
 
@@ -77,36 +77,51 @@ At `450 W/GPU` (`~1,095–1,350 W` total GPU draw across 3 cards), Wave 15.1 TP3
   - `b12x` PR `#148` two-hop RSAG fused Lamport mHC all-reduce (`M <= 128`) + PR `#149` lossless decode GEMM/WO/KV-RoPE/compact MoE opts + `B12X_PCIE_ONESHOT_NANOSLEEP_NS=0` + lazy `PCIeTwoShotBF16` allocation + shared per-device split-K `tc_scratch` + `64 KiB` one-shot rank data buffer + `PR #37/#63/#67` determinism/NaN/memo fixes.
   - Tuned BRRR compile-time knobs (`BRRR_R1_M_THRESH=17`, `BRRR_PARKED_HOT_R1P=2`, `BRRR_SPIN_NS=32`), adaptive draft `r1_parts`, consolidated `CoreStorage` scratch, `H24DecodeKernel` cold I-cache `.text` shrink, and dense multi-query MXFP4 request-mapping gated to `P >= 16` (Layer 20 at `P >= 2`).
 
-### 3. Upstream Hyperflare Runtime & Storage Ports (`v0.4.1-tp3-20261128`)
+### 3. Upstream Hyperflare Runtime & Storage Ports (`v0.4.1-tp3-20261128.1`)
 - **`v0.4.1` `da752e07` (`DispatchRing` Deadlock Fix):** Commit-before-launch ordering fix and stronger TP verification, preserving AMD Zen 4 `MONITORX`/`MWAITX` (`host_wait` & Engram) and `cleared_pages`.
-- **`#568` (`5deacda9`):** Age-discounted marginal gain eviction protection for optional `Endpoint` prefix-cache checkpoints.
+- **`#568` (`5deacda9`):** Age-discounted marginal gain eviction protection for optional `Endpoint` prefix-cache checkpoints (preserved on `Cut` in `.1`).
 - **`#566` (`7745deea`) + `hyperflare-recipes#70` (`4a5346e`):** Graph-driven advisory lookahead prefetch for disk-backed Engram tables, preserving `#561` continuous `io_uring` fixed-file (`COOP_TASKRUN`) disk lane refill.
-- **Additional Upstream Ports:** `#542` lock-free `DispatchRing` + `PreparedAllToAll`, `#556` TLA+ `DispatchRing` fixes, `#504`/`#523`–`#527` pure-CUDA GPU/CPU lossless KV prefix-cache compression (`Latent576` page-split), `#539` Engram FD lease preflight & compact rank-local staging, `#540` scheduler cost model + 4 bug fixes, `#546` collective prep deadlock detector, `#559` deferred cyclic GC after capture retirement, `#484` `state_transfer._copy_rows` `gridDim.y` stride fix, and **SHA-256 `CUmodule` cubin deduplication** at export (`6,934` kernels in `4,042` modules, `255.10 MiB` cubins).
+- **Additional Upstream Ports:** `#542` lock-free `DispatchRing` + `PreparedAllToAll`, `#556` TLA+ `DispatchRing` fixes, `#504`/`#523`–`#527` pure-CUDA GPU/CPU lossless KV prefix-cache compression (`Latent576` page-split), `#539` Engram FD lease preflight & compact rank-local staging, `#540` scheduler cost model + 4 bug fixes, `#546` collective prep deadlock detector, `#559` deferred cyclic GC after capture retirement, `#484` `state_transfer._copy_rows` `gridDim.y` stride fix, and **ELF-guarded SHA-256 `CUmodule` cubin deduplication** at export (`6,954` kernels in `4,059` modules, `256.39 MiB` cubins).
+
+### 4. What Changed in `.1` (Wave 15.2 Maintenance & SM120 Deadlock Fix Release)
+- **`local-inference-lab/flashinfer#154`:** Enforces SM120 SASS/PTX `[epoch]` read-before-advance ordering across all entry-advancing PCIe graph collectives (`bar.red.and.pred` + `atom.release.gpu` + final-CTA `fence.acquire.gpu`), preserving dedicated `_LAMPORT_GRAPH_EPOCH_OFFSET` isolation.
+- **`local-inference-lab/flashinfer#155`:** Fixes intra-CTA WAR barrier deadlocks & SMEM scalar aliasing in partitioned MXFP4 DSA indexers (`MultiQueryFusedMXFP4` / `MultiQueryHierarchicalMXFP4` / `HierarchicalFusedMXFP4`, cache v6) — eliminates ~90K-context & high-concurrency hangs (verified with 4× concurrent `95K`-ctx multi-query NIAH in `10.2s`).
+- **`local-inference-lab/flashinfer#158`:** Fixes `192 > 188` SM co-residency oversubscription in `ClusterMhcAllReducePostYNorm` at `B6_W8` (`M=48`) + `4/1` cluster tuning (`cs=4` for `1..4`, `cs=1` for `5..128`) and `M >= 2` 2-hop RSAG cutoff — cutting `128K C8/C16` step latency by **`4.6%–5.3%`** on TP3.
+- **`NVIDIA/hyperflare-inference#572`:** Includes graph kind/capacity and `ranks_done`/`ranks_pending` on 120s TP completion deadline errors.
+- **4-Way Forensic Hardening (`flare-core`, `flashinfer`, `hyperflare-recipes`):** `io_uring` lane poisoning (`InFlightPoisonGuard`) + multi-lane `WarmAccumulator` gating + unregistered-buffer fallbacks; `ThreadedExecutor` peer startup drain + shared close deadline; AMD/Hygon `mwaitx` vendor guard + serialized `tsc_ticks_per_us()`; GPU batched GKV1 decode continuation past `Literal` pages; typed HTTP `AdmissionError` wire codes (`invalid_image`, `context_length_exceeded`) + `x-request-id` + constant-time bearer auth + `413` vs `400` body-limit split + subnormal `steering_scale` rejection; ELF section-header guard on cubin dedup; `ScratchPool` `try/finally` unwind; 4-slot `_WOA_FLAGS_CACHE` stream isolation; cross-rank lazy twoshot reclaim consensus; `#70` `shared_token_map` (`-16–32 MiB/GPU`).
 
 ---
 
 ## Qualification Summary
 
-All lossless correctness, long-context, disk-lookahead, vision, steering, and thermal soak gates **PASSED** on **`gb202-tp3-202611281539`** (`v0.4.1-tp3-20261128` binary SHA-256 `70d03647d8a9...`; see [qualification/SUMMARY.md](qualification/SUMMARY.md)):
+All lossless correctness, long-context, concurrent multi-query, HTTP hardening, disk-lookahead, vision, steering, and thermal soak gates **PASSED** on **`gb202-tp3-202611282136`** (`v0.4.1-tp3-20261128.1` binary SHA-256 `32aa83771293...`; see [qualification/SUMMARY.md](qualification/SUMMARY.md)):
 
-- **Rust & Python Unit Suites (`flare-core` + `hyperflare-recipes`):** **PASS** — `execution::threaded (21)`, `engram (58)`, `cache (129)`, `runtime_core (195)`, `core (498)`, `model (62)`, `mwaitx (2)`, `heliopause (216)`, `flare-cli (225)`, Ignition `456/456` pytest, DS41 recipes `98/98` pytest (`_supports_advisory_prefetch() == True`).
-- **Greedy Corruption Check (`verify_fix.py 10`):** **PASS** — **`0` TRUE corruptions** (`1,617` tok on Wave 15.1 `1539`; `0` TRUE pre-soak `1,483` tok and post-soak `1,631` tok across `307s` OC soak).
-- **Prefill vs Decode Consistency (`consistency.py 48 4`):** **PASS** — **`0` miss** both `--no-history-drafts` (`top-1 0.969`, med `0.0042`) and `--history-drafts` (`top-1 0.964`, med `0.0020`, `max 0.8702`).
-- **6-Case Long-Context NIAH (up to `270K`):** **PASS** — **`6/6` verbatim** (`1.8K`, `5.2K`, `9.7K`, `64K`, `125K`, `270K`).
-- **Images / Vision Smoke (`5` cases):** **PASS** — **`5/5`** (`Red`, `Blue`, `Circle`, `Square`, `stripes`).
-- **WARMIND v1.1 Steering Verification:** **PASS** — `scale=0` unsteered vs `scale=1` verified shift.
-- **Disk Lookahead Prefetch (`#566 + #70`) & NVMe NIAH:** **PASS** — `flare_engram_prefetch_rows_loaded_total = 1,448`, `0` errors, `40K` disk NIAH verbatim (`QUARTZ-91847-COBALT`).
-- **GPU Thermal & Clock Soak (`450 W`, `+800 / 2850 MHz`, `307s`):** **PASS** — **`0` Xids**, `0.0%` SW/HW thermal throttle, pre & post `verify_fix 10` = `0` TRUE.
-- **Clean-Checkout Patch & Packaging Hygiene:** **PASS** — `hyperflare-recipes-tp3-20261128.patch` & `b12x-tp3-20261128.patch` pass `git apply --check` on fresh upstream `39c157a4` & `0d48af53`; `flare-linux-amd64.tgz` built via upstream `packaging/archive.py` and smoke-tested cleanly.
+- **Rust & Python Unit Suites (`flare-core` + `flashinfer` + `hyperflare-recipes`):** **PASS** — `2,716+` Rust tests + `128/128` `execution::` + `317` Ignition pytest + `717` `b12x` CPU pytest + `1,058+` recipes pytest (`0` failed).
+- **Greedy Corruption Check (`verify_fix.py 10`):** **PASS** — **`0` TRUE corruptions** pre-soak (`1,516` tok) and post-soak (`1,656` tok after `427s` 450W soak).
+- **Prefill vs Decode Consistency (`consistency.py 48 4`):** **PASS** — **`0` miss** both `--no-history-drafts` (`top-1 0.984`, med `0.0042`, `max 0.5210`) and `--history-drafts` (`top-1 0.958`, med `0.0050`).
+- **6-Case Long-Context NIAH (up to `270K`) & 4× Concurrent `95K` Multi-Query (`#154/#155/#158`):** **PASS** — **`6/6` verbatim** (`1.8K` – `253K`) + **`4/4` concurrent `95K`-ctx multi-query NIAH PASS in `10.2s`**.
+- **Images / Vision Smoke (`5` cases) & WARMIND v1.1 Steering:** **PASS** — **`5/5`** (`Red`, `Blue`, `Circle`, `Square`, `stripes`); `scale=0` vs `scale=1` verified.
+- **HTTP Hardening Checks (`3/3`):** **PASS** — corrupt PNG (`400 invalid_image`), subnormal `steering_scale` (`400 invalid_request`), over-context `max_tokens=1,100,000` (`400 context_length_exceeded`), all returning `x-request-id`.
+- **Disk Multi-Lane Lookahead Prefetch (`#566 + #70`, `4 GiB` cache, `2` workers):** **PASS** — `528` rows prefetched, `0` errors, ON faster than OFF across `64K/128K/256K`, `40K` disk NIAH PASS (`QUARTZ-91847-COBALT`).
+- **GPU Thermal, Clock & Idle Cooldown Soak (`450 W`, `1200–2850 MHz`, `+800 / +6000`):** **PASS** — **`0` Xids** across `65s` GPU-0 idle + `65s` all-3-GPU idle (`P5`, `16.5–17.5 W`) + `427s` sustained 450W heat-soak (`0.0%` SW/HW thermal throttle) + `30s` `P0 → P3 → P5` cooldown.
+- **Clean-Checkout Patch & Packaging Hygiene:** **PASS** — `hyperflare-recipes-tp3-20261128.patch` & `b12x-tp3-20261128.patch` pass `git apply --check` on fresh upstream `39c157a4` & `0d48af53`; `flare-linux-amd64.tgz` built via upstream `packaging/archive.py` and verified.
 
 ---
 
 ## Troubleshooting & Host Notes
 
-- **`HOT=375` vs `HOT=355`:** `HOT=375` (`2.43M` KV tokens) is the default for **headless** 96 GB GPUs (`1,159 MiB` free before tuning; `2.30 GiB/GPU` KV budget). If GPU 0 also drives a desktop compositor (`gdm`/Xorg/Wayland) or you want **`5.06M` KV tokens** (`478` shared snapshots), export with `HOT=355` (the only change needed).
+- **`HOT=375` vs `HOT=355` & `TUNING_MARGIN_MIB=384`:** `HOT=375` (`2.41M–2.43M` KV tokens) is the speed default (`~1.14 GiB` free before tuning). Pass **`TUNING_MARGIN_MIB=384`** when exporting `HOT=375` (and warm a cold tuning cache first with `HOT=300 FLARE_EXPORT_TUNE_ONLY=1`; see [EXPORT.md](EXPORT.md)). If you want **`5.06M` KV tokens** (`478` shared snapshots), export with `HOT=355`.
 - **`PREFILL=7680` on TP3:** Row-sharded encoder prefill requires `(PREFILL / 2 / world_size) % 128 == 0` → multiples of `768` on TP3 (`7680` = `10 × 768`). `export.sh` automatically captures the `128,256,512,768,1536,3072,4608,6144,7680` ladder with `ROW_SHARD_ATTENTION=1` and `ZERO_REP_ATTENTION=1`.
-- **Optional 450 W Pseudo-Undervolt (`nvoc`):** On `3 × RTX PRO 6000 Blackwell Workstation Edition` at `450 W` PL, applying `nvoc -d all -c 210,2850 -o 800 -m 6000` lifts sustained `450 W` prefill clocks by `+150–250 MHz` (`38.5K → 40.0K–40.9K tok/s`) while capping peak boost at `2850 MHz` for stability (`0` Xids across full 307s soak; our GPU 0 hit an Xid 109/154 stability wall at `+950 / 2950 MHz`, so leave generous margin). Do **not** lock `-lmc` under a `450 W` PL.
-  - *Systemd boot-ordering tip:* If you persist power limit (`nvidia-pl.service`) and clocks (`nvoc-oc.service`) via systemd, make sure `nvidia-pl.service` uses `After=nvidia-persistenced.service` (NOT `After=multi-user.target` while also `WantedBy=multi-user.target`, which creates an ordering cycle that causes systemd to drop `nvoc-oc.service` on boot).
+- **Optional 450 W Pseudo-Undervolt (`nvoc`) — Important Blackwell `P8` `Xid 62` Note:**
+  - On Blackwell (`RTX PRO 6000`), large positive `+o` offsets (`+650`/`+800`) shift the entire V/F curve upward (`~175 MHz` idle floor → `~975 MHz`). Leaving `-c 210,2850` allows idle cards to drop into `P8` below the shifted floor, which can trigger a deterministic GSP/PMU halt (`Xid 62`) seconds after idling or booting.
+  - **Safe two-step workaround (`0` Xids across idle, load, and `P0 → P5` cooldown):** raise the minimum clock to **`1200 MHz`** *before* applying `+800`:
+    ```bash
+    nvoc -d all -c 1200,2850
+    sleep 1
+    nvoc -d all -c 1200,2850 -o 800 -m 6000
+    ```
+    Holding `min=1200 MHz` parks idle cards cleanly in **`P5`** (`1192–1200 MHz`, `810 MHz` mem) at just **`~16.5–17.5 W`** (essentially identical to `P8`) while lifting sustained 450 W clocks (`+100–250 MHz`) and capping peak boost at `2850 MHz`. Do **not** lock `-lmc` under a `450 W` PL, and avoid querying `nvidia-smi -q -d SUPPORTED_CLOCKS` while large offsets are active.
+  - *Systemd boot-ordering tip:* Use `After=nvidia-persistenced.service nvidia-pl.service` (NOT `After=multi-user.target` while also `WantedBy=multi-user.target`) and keep the two-step `ExecStart` sequence (`-c 1200,2850`, `sleep 1`, `-c 1200,2850 -o 800 -m 6000`).
 - **AMD Zen 4 `MONITORX`/`MWAITX`:** Detected automatically via CPUID on Zen 4/5 hosts (`[flare] engram request wait: MWAITX`, `[flare] frame completion wait: MWAITX`), cutting spin-wait heat and jitter with no configuration required.
 - **Disk Mode (`ENGRAM_RAM=0` or `ENGRAM_RAM=layer1`):** `serve.sh` leaves `FLARE_ENGRAM_READ_AHEAD` unset by default so upstream `#566 + #70` graph-driven advisory lookahead prefetch runs automatically. Set `ENGRAM_PREFETCH=0` to pass `--no-embedding-table-prefetch`, or `READ_AHEAD=1` to use the legacy CPU pre-chunk reader instead.
 - **PCIe `RO=0` vs `RO=1` (Zen 5 Note — upstream `#25`):** Recommended on Zen 4 (`iommu=off`, x16): `NVreg_EnablePCIERelaxedOrderingMode=1` + `MRRS=4096 B`. On Zen 5 with `iommu=pt` or mixed x4/x16 links, use `iommu=off` or `NVreg_EnablePCIERelaxedOrderingMode=0`.

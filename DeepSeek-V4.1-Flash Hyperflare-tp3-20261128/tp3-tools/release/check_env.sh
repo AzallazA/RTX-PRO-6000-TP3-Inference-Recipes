@@ -59,7 +59,7 @@ if [ -d "$OVERLAY/b12x_tree/comm/pcie" ] && [ -f "$OVERLAY/b12x/__init__.py" ]; 
   if grep -qs '^def twoshot_pull_enabled(' "$OVERLAY/b12x_tree/comm/pcie/_collective_tuning.py" &&
      grep -qs '^def _gather_pull_enabled(' "$OVERLAY/b12x_tree/comm/pcie/_dcp_a2a_cute.py"; then
     pass "b12x-overlay present with TP3 two-shot pull & DCP gather pull ($OVERLAY)"
-  else fail "b12x-overlay at $OVERLAY lacks TP3 flashinfer patches (use AzallazA/flashinfer@tp3-20261128 or apply b12x-tp3-20261128.patch)"; fi
+  else fail "b12x-overlay at $OVERLAY lacks TP3 flashinfer patches (use AzallazA/flashinfer@tp3-20261128.1 or apply b12x-tp3-20261128.patch)"; fi
 else
   warn "b12x-overlay not built yet at $OVERLAY (EXPORT.md step 3)"
 fi

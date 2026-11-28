@@ -291,10 +291,10 @@ index 0000000..08b6a71
 +}
 diff --git a/brrr/kernels/decoder.cu b/brrr/kernels/decoder.cu
 new file mode 100644
-index 0000000..e61d5e0
+index 0000000..94f8dee
 --- /dev/null
 +++ b/brrr/kernels/decoder.cu
-@@ -0,0 +1,3572 @@
+@@ -0,0 +1,3586 @@
 +#include <type_traits>
 +#include <cstdlib>
 +#include <c10/cuda/CUDAGuard.h>
@@ -1135,7 +1135,7 @@ index 0000000..e61d5e0
 +      long long polls = 0;
 +#endif
 +      while (seen < target) {
-+        __nanosleep(SPIN_NS);
++        if constexpr (SPIN_NS > 0) __nanosleep(SPIN_NS);
 +        seen = ld_acquire_gpu(ctr() + index);
 +#if BRRR_SPIN_TRAP
 +        if (++polls == SPIN_TRAP_POLLS) spin_trap("counter wait", index, target, seen);
@@ -1293,11 +1293,13 @@ index 0000000..e61d5e0
 +#if BRRR_SPIN_TRAP
 +    long long polls = 0;
 +    while (before(ld_acquire_sys(flag), epoch)) {
-+      __nanosleep(SPIN_NS);
++      if constexpr (SPIN_NS > 0) __nanosleep(SPIN_NS);
 +      if (++polls == SPIN_TRAP_POLLS) spin_trap("peer flag (rank = index)", c.tid, epoch, ld_acquire_sys(flag));
 +    }
 +#else
-+    while (before(ld_acquire_sys(flag), epoch)) __nanosleep(SPIN_NS);
++    while (before(ld_acquire_sys(flag), epoch)) {
++      if constexpr (SPIN_NS > 0) __nanosleep(SPIN_NS);
++    }
 +#endif
 +  }
 +  c.sync();
@@ -1330,8 +1332,11 @@ index 0000000..e61d5e0
 +    uint4 v1 = ld_relaxed_sys_v4(p1_ptr);
 +    bool z0 = v4_has_zero_bf16(v0);
 +    bool z1 = v4_has_zero_bf16(v1);
++#if BRRR_SPIN_TRAP
++    long long polls = 0;
++#endif
 +    while (z0 || z1) {
-+      __nanosleep(SPIN_NS);
++      if constexpr (SPIN_NS > 0) __nanosleep(SPIN_NS);
 +      if (z0) {
 +        v0 = ld_relaxed_sys_v4(p0_ptr);
 +        z0 = v4_has_zero_bf16(v0);
@@ -1340,6 +1345,10 @@ index 0000000..e61d5e0
 +        v1 = ld_relaxed_sys_v4(p1_ptr);
 +        z1 = v4_has_zero_bf16(v1);
 +      }
++#if BRRR_SPIN_TRAP
++      if (++polls == SPIN_TRAP_POLLS)
++        spin_trap("push_v2 payload", which * CHUNKS + k, epoch, (unsigned(z0) << 1) | unsigned(z1));
++#endif
 +    }
 +    __stcg(p0_ptr, zero);
 +    __stcg(p1_ptr, zero);
@@ -1785,8 +1794,9 @@ index 0000000..e61d5e0
 +    const float v = __ll2float_rn(__ldcg(a)) / FIXED;
 +    __stcg(a, 0LL);
 +    score[i] = sqrtf(v > 20.0f ? v : logf(1.0f + expf(v)));
++    if (!(score[i] == score[i])) score[i] = 0.0f;
 +    key[i] = score[i] + __ldg(bias + expert[i]);
-+    if (key[i] != key[i]) key[i] = -1e30f;
++    if (!(key[i] == key[i])) key[i] = -1e30f;
 +  }
 +  float kk = -INFINITY, ks = 0.0f;
 +  int ke = 0;
@@ -3007,10 +3017,14 @@ index 0000000..e61d5e0
 +  int n = 0, cold = 0;
 +  if (lane == 0) {
 +#if BRRR_SPIN_TRAP
-+    for (long long polls = 0; ld_acquire_gpu(ctrs + C_ROUTE) < unsigned(p.m); __nanosleep(SPIN_NS))
++    for (long long polls = 0; ld_acquire_gpu(ctrs + C_ROUTE) < unsigned(p.m);) {
++      if constexpr (SPIN_NS > 0) __nanosleep(SPIN_NS);
 +      if (++polls == SPIN_TRAP_POLLS) spin_trap("route table", C_ROUTE, unsigned(p.m), ld_acquire_gpu(ctrs + C_ROUTE));
++    }
 +#else
-+    while (ld_acquire_gpu(ctrs + C_ROUTE) < unsigned(p.m)) __nanosleep(SPIN_NS);
++    while (ld_acquire_gpu(ctrs + C_ROUTE) < unsigned(p.m)) {
++      if constexpr (SPIN_NS > 0) __nanosleep(SPIN_NS);
++    }
 +#endif
 +    cold = int(__ldcg(ctrs + C_NCOLD));
 +    n = cold + int(__ldcg(ctrs + C_NHOT));
@@ -4407,7 +4421,7 @@ index b6ae7db..e096068 100644
          p = target.run(scratch["target"], logits.view(b, w, -1), candidates=drafts)
          target_valid = scratch["target"]["valid"]
 diff --git a/hyperflare_recipes/components/compressed_mla.py b/hyperflare_recipes/components/compressed_mla.py
-index bb17cbe..ec24e38 100644
+index bb17cbe..7305c91 100644
 --- a/hyperflare_recipes/components/compressed_mla.py
 +++ b/hyperflare_recipes/components/compressed_mla.py
 @@ -15,6 +15,18 @@ from ignition.preparation.scratch import planned_scratch, prime_owners
@@ -4429,7 +4443,7 @@ index bb17cbe..ec24e38 100644
  
  
  def validate_mla_compute_mode(mode):
-@@ -85,21 +97,39 @@ class PreparedCompressedCacheWriter:
+@@ -85,21 +97,43 @@ class PreparedCompressedCacheWriter:
                 self.history, self.history_rows if history_rows is None else history_rows)
  
  
@@ -4441,7 +4455,11 @@ index bb17cbe..ec24e38 100644
 +    if launch is None:
 +        return False
 +    progs = program_keys(launch) if isinstance(launch, tuple) else program_keys(getattr(launch, "grid_programs", ()))
-+    rope_ids = (mla_h24_decode.KERNEL_ID_ROPE, mla_h24_prefill.KERNEL_ID_ROPE)
++    rope_ids = (
++        mla_h24_decode.KERNEL_ID_ROPE,
++        mla_h24_decode.KERNEL_ID_FINAL_ROPE,
++        mla_h24_prefill.KERNEL_ID_ROPE,
++    )
 +    return any(getattr(key, "name", "") in rope_ids for key in progs)
 +
 +
@@ -4473,7 +4491,7 @@ index bb17cbe..ec24e38 100644
      pass
  
  
-@@ -125,19 +155,40 @@ class PreparedCompressedMLA:
+@@ -125,19 +159,40 @@ class PreparedCompressedMLA:
          self.workspace = workspace
  
          def prepare(state):
@@ -4517,7 +4535,7 @@ index bb17cbe..ec24e38 100644
      def rebind(self):
          self.scratch = planned_scratch(self.plan.scratch_specs(), self.workspace)
  
-@@ -153,19 +204,19 @@ class PreparedCompressedMLA:
+@@ -153,19 +208,19 @@ class PreparedCompressedMLA:
          self.query = self.output = self.inputs = self.workspace = self.scratch = None
  
      def __call__(self, query=None, indices=None, lengths=None, *, indexed_indices=None,
@@ -7984,7 +8002,7 @@ index 85f5713..dfbcf6d 100644
              step_kernel = _markov_step_batched4
              step_grid = (n, 1, 1)
 diff --git a/hyperflare_recipes/components/mhc_overlap.py b/hyperflare_recipes/components/mhc_overlap.py
-index 30e7302..99a52e6 100644
+index 30e7302..744a9bb 100644
 --- a/hyperflare_recipes/components/mhc_overlap.py
 +++ b/hyperflare_recipes/components/mhc_overlap.py
 @@ -6,6 +6,9 @@
@@ -7997,7 +8015,7 @@ index 30e7302..99a52e6 100644
  
  import torch
  
-@@ -15,6 +18,200 @@ from ignition.preparation.tensor_metadata import record_numeric_tensor
+@@ -15,6 +18,251 @@ from ignition.preparation.tensor_metadata import record_numeric_tensor
  from ignition.preparation.tuning import register_finalizer
  
  
@@ -8073,6 +8091,85 @@ index 30e7302..99a52e6 100644
 +    return cap if cap > 0 else None
 +
 +
++def _select_fused_mhc_cluster_size(
++    supports_fn,
++    target_device: torch.device,
++    tokens: int,
++    hidden: int,
++    norm_dtype: torch.dtype,
++    world_size: int,
++) -> int | None:
++    """Return a resident cluster size for fixed-``tokens`` fused mHC AllReduce, or ``None``."""
++    preferred = _allreduce_cluster_size_for_tokens(tokens)
++    try:
++        accepts_cs = "cluster_size" in inspect.signature(supports_fn).parameters
++    except (TypeError, ValueError):
++        accepts_cs = False
++    if not accepts_cs:
++        return preferred if supports_fn(target_device, tokens, hidden, norm_dtype, world_size) else None
++    if supports_fn(target_device, tokens, hidden, norm_dtype, world_size, cluster_size=preferred):
++        return preferred
++    if preferred != 1 and supports_fn(target_device, tokens, hidden, norm_dtype, world_size, cluster_size=1):
++        return 1
++    return None
++
++
++def _resolve_fused_mhc_cluster_size(
++    runtime,
++    tokens: int,
++    hidden: int,
++    norm_dtype: torch.dtype,
++    *,
++    device: torch.device | None = None,
++) -> int | None:
++    """Return a supported cluster size for b12x fused Lamport-sentinel AllReduce + ClusterMhcPostYNorm."""
++    try:
++        from b12x.norm.mhc import _split_lagged
++    except ImportError:
++        return None
++
++    supports_fn = getattr(_split_lagged, "supports_cluster_allreduce_post_y_norm", None)
++    compile_fn = getattr(_split_lagged, "compile_cluster_allreduce_post_y_norm", None)
++    params_fn = getattr(_split_lagged, "oneshot_channel_sentinel_params", None)
++    if supports_fn is None or compile_fn is None or params_fn is None:
++        return None
++
++    channel = _resolve_oneshot_channel(runtime)
++    if channel is None:
++        return None
++
++    tokens = int(tokens)
++    hidden = int(hidden)
++    max_tokens = int(getattr(_split_lagged, "CLUSTER_AR_MHC_MAX_TOKENS", 32))
++    if not (1 <= tokens <= max_tokens) or hidden <= 0 or hidden % 8 != 0:
++        return None
++
++    world_size = getattr(runtime, "world_size", getattr(channel, "world_size", 0))
++    if not isinstance(world_size, int) or world_size < 2:
++        return None
++
++    payload_bytes = tokens * hidden * 2
++    runtime_max = getattr(runtime, "max_size", None)
++    if runtime_max is not None and payload_bytes > int(runtime_max):
++        return None
++
++    sentinel_cap = _channel_sentinel_capacity_bytes(channel)
++    if sentinel_cap is None or payload_bytes > sentinel_cap:
++        return None
++
++    target_device = (
++        device
++        if device is not None
++        else getattr(channel, "device", getattr(runtime, "device", None))
++    )
++    if target_device is None:
++        return None
++
++    return _select_fused_mhc_cluster_size(
++        supports_fn, target_device, tokens, hidden, norm_dtype, world_size
++    )
++
++
 +def supports_fused_mhc_allreduce(
 +    runtime,
 +    tokens: int,
@@ -8082,49 +8179,12 @@ index 30e7302..99a52e6 100644
 +    device: torch.device | None = None,
 +) -> bool:
 +    """Return True when b12x fused Lamport-sentinel AllReduce + ClusterMhcPostYNorm fits."""
-+    try:
-+        from b12x.norm.mhc import _split_lagged
-+    except ImportError:
-+        return False
-+
-+    supports_fn = getattr(_split_lagged, "supports_cluster_allreduce_post_y_norm", None)
-+    compile_fn = getattr(_split_lagged, "compile_cluster_allreduce_post_y_norm", None)
-+    params_fn = getattr(_split_lagged, "oneshot_channel_sentinel_params", None)
-+    if supports_fn is None or compile_fn is None or params_fn is None:
-+        return False
-+
-+    channel = _resolve_oneshot_channel(runtime)
-+    if channel is None:
-+        return False
-+
-+    tokens = int(tokens)
-+    hidden = int(hidden)
-+    max_tokens = int(getattr(_split_lagged, "CLUSTER_AR_MHC_MAX_TOKENS", 32))
-+    if not (1 <= tokens <= max_tokens) or hidden <= 0 or hidden % 8 != 0:
-+        return False
-+
-+    world_size = getattr(runtime, "world_size", getattr(channel, "world_size", 0))
-+    if not isinstance(world_size, int) or world_size < 2:
-+        return False
-+
-+    payload_bytes = tokens * hidden * 2
-+    runtime_max = getattr(runtime, "max_size", None)
-+    if runtime_max is not None and payload_bytes > int(runtime_max):
-+        return False
-+
-+    sentinel_cap = _channel_sentinel_capacity_bytes(channel)
-+    if sentinel_cap is None or payload_bytes > sentinel_cap:
-+        return False
-+
-+    target_device = (
-+        device
-+        if device is not None
-+        else getattr(channel, "device", getattr(runtime, "device", None))
++    return (
++        _resolve_fused_mhc_cluster_size(
++            runtime, tokens, hidden, norm_dtype, device=device
++        )
++        is not None
 +    )
-+    if target_device is None:
-+        return False
-+
-+    return bool(supports_fn(target_device, tokens, hidden, norm_dtype, world_size))
 +
 +
 +def pack_mxfp8_scale_mma(scale_rows: torch.Tensor, hidden: int) -> torch.Tensor:
@@ -8163,6 +8223,15 @@ index 30e7302..99a52e6 100644
 +    return 8 if selector is None else int(selector(tokens))
 +
 +
++def _allreduce_cluster_size_for_tokens(tokens: int) -> int:
++    from b12x.norm.mhc import _split_lagged
++
++    selector = getattr(_split_lagged, "cluster_allreduce_cluster_size", None)
++    if selector is not None:
++        return int(selector(tokens))
++    return _cluster_size_for_tokens(tokens)
++
++
 +def _fn_sinkhorn_bucket(tokens: int) -> int | None:
 +    from b12x.norm.mhc import _split_lagged
 +
@@ -8198,7 +8267,7 @@ index 30e7302..99a52e6 100644
  @torch.library.custom_op("flare::mhc_cluster_post_y_norm", mutates_args=("out", "y"))
  def _mhc_cluster_post_y_norm(
      x: torch.Tensor | None,
-@@ -36,6 +233,7 @@ def _mhc_cluster_post_y_norm(
+@@ -36,6 +284,7 @@ def _mhc_cluster_post_y_norm(
          pre_only,
          norm_eps,
          norm_weight.dtype,
@@ -8206,7 +8275,7 @@ index 30e7302..99a52e6 100644
          emit_mxfp8=False,
      )
      runner(
-@@ -84,6 +282,7 @@ def _mhc_cluster_post_y_norm_mxfp8(
+@@ -84,6 +333,7 @@ def _mhc_cluster_post_y_norm_mxfp8(
          pre_only,
          norm_eps,
          norm_weight.dtype,
@@ -8214,7 +8283,7 @@ index 30e7302..99a52e6 100644
          emit_mxfp8=True,
      )
      runner(
-@@ -119,6 +318,75 @@ def _fake_mhc_cluster_post_y_norm_mxfp8(
+@@ -119,6 +369,75 @@ def _fake_mhc_cluster_post_y_norm_mxfp8(
      pass
  
  
@@ -8290,7 +8359,7 @@ index 30e7302..99a52e6 100644
  @torch.library.custom_op(
      "flare::start_mhc_fn_sinkhorn",
      mutates_args=("partials", "pre_out", "post_out", "comb_out"),
-@@ -139,17 +407,16 @@ def _start_mhc_fn_sinkhorn(
+@@ -139,17 +458,16 @@ def _start_mhc_fn_sinkhorn(
      sinkhorn_iters: int,
      stream: int,
  ) -> None:
@@ -8310,7 +8379,7 @@ index 30e7302..99a52e6 100644
      )
      with torch.cuda.stream(auxiliary):
          runner(
-@@ -210,6 +477,60 @@ def _fake_join_mhc_fn_sinkhorn(
+@@ -210,6 +528,60 @@ def _fake_join_mhc_fn_sinkhorn(
      pass
  
  
@@ -8371,7 +8440,7 @@ index 30e7302..99a52e6 100644
  _SPLIT_MHC_RUNNERS: dict[tuple, object] = {}
  
  
-@@ -230,8 +551,9 @@ class SplitLaggedMHC:
+@@ -230,8 +602,9 @@ class SplitLaggedMHC:
      ``(a_values, a_scales)`` for compact W4A8 micro routed experts.
  
      Stage 2 (``start_sinkhorn`` / ``finish_sinkhorn``) runs ``ReadOnlyFnPartialM8``
@@ -8383,7 +8452,7 @@ index 30e7302..99a52e6 100644
      """
  
      def __init__(
-@@ -246,6 +568,7 @@ class SplitLaggedMHC:
+@@ -246,6 +619,7 @@ class SplitLaggedMHC:
          sinkhorn_iters: int,
          norm_eps: float,
          experts=None,
@@ -8391,7 +8460,7 @@ index 30e7302..99a52e6 100644
      ):
          from b12x.norm.mhc._split_lagged import (
              split_lagged_partials_shape,
-@@ -293,11 +616,18 @@ class SplitLaggedMHC:
+@@ -293,11 +667,18 @@ class SplitLaggedMHC:
          self.hc_eps = float(hc_eps)
          self.sinkhorn_iters = int(sinkhorn_iters)
          self.norm_eps = float(norm_eps)
@@ -8412,7 +8481,7 @@ index 30e7302..99a52e6 100644
          register_finalizer(session, self._finalize)
  
      def functional(self):
-@@ -306,43 +636,62 @@ class SplitLaggedMHC:
+@@ -306,43 +687,62 @@ class SplitLaggedMHC:
      def _finalize(self):
          from b12x._lib.compile_plan import load_programs
          from b12x.moe.fused_moe._binding_ops import supports_prequant_mxfp8
@@ -8494,7 +8563,7 @@ index 30e7302..99a52e6 100644
          )
          load_programs(fn_sink)
          _SPLIT_MHC_RUNNERS[
-@@ -353,10 +702,11 @@ class SplitLaggedMHC:
+@@ -353,10 +753,11 @@ class SplitLaggedMHC:
                  self.rms_eps,
                  self.hc_eps,
                  self.sinkhorn_iters,
@@ -8507,7 +8576,7 @@ index 30e7302..99a52e6 100644
          if self.pre_only:
              (residual,) = inputs
              x = prev_post = prev_comb = None
-@@ -366,6 +716,29 @@ class SplitLaggedMHC:
+@@ -366,6 +767,29 @@ class SplitLaggedMHC:
          device = residual.device
          out = torch.empty((tokens, 4, hidden), dtype=residual.dtype, device=device)
          y = torch.empty((tokens, hidden), dtype=residual.dtype, device=device)
@@ -8537,7 +8606,7 @@ index 30e7302..99a52e6 100644
          if self.emit_mxfp8:
              a_values = torch.empty((tokens, hidden), dtype=torch.uint8, device=device)
              a_scales = torch.empty(
-@@ -443,3 +816,518 @@ class SplitLaggedMHC:
+@@ -443,3 +867,520 @@ class SplitLaggedMHC:
              self.stream_handle,
          )
          return pending.post_out, pending.comb_out, pending.pre_out
@@ -8650,9 +8719,10 @@ index 30e7302..99a52e6 100644
 +            raise ValueError(
 +                "PreparedFusedMhcAllReducePostYNorm norm weight requires BF16 or FP32 [hidden]"
 +            )
-+        if not self.fits(
++        cluster_size = _resolve_fused_mhc_cluster_size(
 +            runtime, tokens, hidden, weights.norm.dtype, device=residual.device
-+        ):
++        )
++        if cluster_size is None:
 +            raise ValueError(
 +                "PreparedFusedMhcAllReducePostYNorm runtime, geometry, or b12x build is not supported"
 +            )
@@ -8669,6 +8739,7 @@ index 30e7302..99a52e6 100644
 +        self.has_addend = bool(has_addend)
 +        self.emit_mxfp8 = bool(emit_mxfp8)
 +        self.release_dependents = bool(release_dependents)
++        self.cluster_size = int(cluster_size)
 +        self.experts = experts
 +        self._runners: dict[tuple[bool, int], object] = {}
 +        self.handle = next(_FUSED_MHC_AR_HANDLES)
@@ -8696,7 +8767,7 @@ index 30e7302..99a52e6 100644
 +        from b12x.norm.mhc._split_lagged import compile_cluster_allreduce_post_y_norm
 +
 +        ordinal = int(self.device.index or 0)
-+        cluster_size = _cluster_size_for_tokens(self.tokens)
++        cluster_size = self.cluster_size
 +        bias = int(slot_bias) & 1 if device_slot_selection else 0
 +        extra_kwargs: dict[str, object] = {}
 +        try:
@@ -8734,7 +8805,7 @@ index 30e7302..99a52e6 100644
 +            )
 +        self.experts = None
 +        ordinal = int(self.device.index or 0)
-+        cluster_size = _cluster_size_for_tokens(self.tokens)
++        cluster_size = self.cluster_size
 +        transport = self._transport()
 +        for dev_sel, bias in ((False, 0), (True, 0), (True, 1)):
 +            runner = self._compile_variant(dev_sel, bias)
@@ -8785,7 +8856,7 @@ index 30e7302..99a52e6 100644
 +        max_tokens = int(getattr(_split_lagged, "CLUSTER_AR_MHC_MAX_TOKENS", 32))
 +        if tokens < 0 or tokens > self.tokens or tokens > max_tokens:
 +            raise ValueError(
-+                f"PreparedFusedMhcAllReducePostYNorm requires 1 <= tokens <= "
++                f"PreparedFusedMhcAllReducePostYNorm requires 0 <= tokens <= "
 +                f"{min(self.tokens, max_tokens)}, got {tokens}"
 +            )
 +        hidden = self.hidden
@@ -9340,10 +9411,10 @@ index 0000000..1530e73
 +        delattr(session, _ORIGINAL)
 diff --git a/hyperflare_recipes/components/mla_h24_decode.py b/hyperflare_recipes/components/mla_h24_decode.py
 new file mode 100644
-index 0000000..564fc57
+index 0000000..ba15b2f
 --- /dev/null
 +++ b/hyperflare_recipes/components/mla_h24_decode.py
-@@ -0,0 +1,748 @@
+@@ -0,0 +1,808 @@
 +# SPDX-FileCopyrightText: Copyright (c) 2026 Flare community contributors
 +# SPDX-License-Identifier: Apache-2.0
 +
@@ -9392,6 +9463,8 @@ index 0000000..564fc57
 +_MERGE_ORIGINAL = "_flare_h24_merge_original"
 +KERNEL_ID = "flare.attention.mla.sm120.decode_h24"
 +KERNEL_ID_ROPE = "flare.attention.mla.sm120.decode_h24_rope"
++KERNEL_ID_FINAL = "flare.attention.mla.sm120.decode_h24_final"
++KERNEL_ID_FINAL_ROPE = "flare.attention.mla.sm120.decode_h24_final_rope"
 +KERNEL_VERSION = 2
 +HEADS = 24
 +SMEM_LIMIT = 101376 - 1024  # sm_120 opt-in per-block limit minus the DSL's static reservation
@@ -9729,7 +9802,11 @@ index 0000000..564fc57
 +            key_field("split_angles", int(split_angles)),
 +            tensor_key("angles", angles_2d, dims=(DimKey.dynamic(), DimKey.exact(64))),
 +        ])
-+    spec = KernelCompileSpec.from_fields(KERNEL_ID_ROPE if fuse_rope else KERNEL_ID, KERNEL_VERSION, *spec_fields)
++    if final_epilogue:
++        kernel_id = KERNEL_ID_FINAL_ROPE if fuse_rope else KERNEL_ID_FINAL
++    else:
++        kernel_id = KERNEL_ID_ROPE if fuse_rope else KERNEL_ID
++    spec = KernelCompileSpec.from_fields(kernel_id, KERNEL_VERSION, *spec_fields)
 +    install_stable_fingerprint()
 +    if final_epilogue:
 +        if has_extra:
@@ -9799,12 +9876,26 @@ index 0000000..564fc57
 +        return id(tensor)
 +
 +
++def _program_names(prepared):
++    return {getattr(key, "name", "") for key in getattr(prepared, "__b12x_programs__", ()) or ()}
++
++
 +def _is_h24_program(prepared):
-+    return any(getattr(key, "name", "") == KERNEL_ID for key in getattr(prepared, "__b12x_programs__", ()) or ())
++    names = _program_names(prepared)
++    return KERNEL_ID in names or KERNEL_ID_FINAL in names
 +
 +
 +def _is_h24_rope_program(prepared):
-+    return any(getattr(key, "name", "") == KERNEL_ID_ROPE for key in getattr(prepared, "__b12x_programs__", ()) or ())
++    names = _program_names(prepared)
++    return KERNEL_ID_ROPE in names or KERNEL_ID_FINAL_ROPE in names
++
++
++def _is_h24_final_program(prepared):
++    flag = getattr(prepared, "_flare_h24_final", None)
++    if flag is not None:
++        return bool(flag)
++    names = _program_names(prepared)
++    return KERNEL_ID_FINAL in names or KERNEL_ID_FINAL_ROPE in names
 +
 +
 +class _RunUnifiedDecodeWrapper:
@@ -9827,8 +9918,9 @@ index 0000000..564fc57
 +            output = workspace.output_buffer.as_strided((rows, heads, D_NOPE), workspace.output_buffer.stride())
 +        prepared = a.get("prepared")
 +        merge_prog = getattr(prepared, "merge_program", None) if prepared is not None else None
++        grid_progs = getattr(prepared, "grid_programs", ()) if prepared is not None else ()
 +        prepared_final = (
-+            bool(getattr(prepared, "direct_output", False))
++            any(_is_h24_final_program(prog) for prog in grid_progs)
 +            or merge_prog is MERGE_DONE
 +            or isinstance(merge_prog, _MergeDone)
 +        )
@@ -9874,10 +9966,25 @@ index 0000000..564fc57
 +        self.fuse_q_rope = bool(fuse_q_rope)
 +        self.split_angles = bool(split_angles)
 +        self.signature = inspect.signature(real)
-+        self.pending = {}           # device index -> (q ptr, mid_out ptr) of an H24 launch awaiting its remainder call
-+        self.pending_merge = {}     # device index -> mid_out ptr of an H24 single-pass launch awaiting its merge call
++        self._tls = threading.local()
 +        self.applied = []           # (rows, num_splits) per H24 launch, for logs and tests
 +        self.replays = 0            # prepared H24 programs run (eager or captured), for the bench's self-check
++
++    @property
++    def pending(self):
++        state = getattr(self._tls, "pending", None)
++        if state is None:
++            state = {}
++            self._tls.pending = state
++        return state
++
++    @property
++    def pending_merge(self):
++        state = getattr(self._tls, "pending_merge", None)
++        if state is None:
++            state = {}
++            self._tls.pending_merge = state
++        return state
 +
 +    def consume_merge_skip(self, tmp_output) -> bool:
 +        index = getattr(getattr(tmp_output, "device", None), "index", None)
@@ -9887,14 +9994,33 @@ index 0000000..564fc57
 +            return True
 +        return False
 +
-+    def _eligible(self, a):
++    @staticmethod
++    def _resolve_output(a, ctx):
++        if ctx is not None and ctx.output is not None:
++            return ctx.output
++        mid_out = a.get("mid_out")
++        if mid_out is None:
++            return None
++        return mid_out.squeeze(2) if mid_out.ndim == 4 and int(mid_out.shape[2]) == 1 else mid_out
++
++    def _eligible(self, a, ctx=None):
 +        q = a["q_all"]
-+        return (int(q.shape[1]) == HEADS and int(a["model_type"]) == 3 and int(a["compute_mode"]) == 1
++        if not (int(q.shape[1]) == HEADS and int(a["model_type"]) == 3 and int(a["compute_mode"]) == 1
 +                and int(a["scale_format"]) == 2 and not a["fp8_rope"] and a["per_token_len"]
 +                and not a["latent_scale_per_token"] and not a["v41_fp8_internal"]
 +                and int(a["v41_heads_per_block"]) == 16 and int(a["topk"]) > 0
 +                and (not a["has_extra"] or int(a["extra_topk"]) > 0)
-+                and selected(self.policy, int(q.shape[0])))
++                and selected(self.policy, int(q.shape[0]))):
++            return False
++        if bool(a.get("direct_output", False)):
++            out_t = self._resolve_output(a, ctx)
++            if (int(a["num_splits"]) != 1
++                    or out_t is None
++                    or out_t.ndim != 3
++                    or int(out_t.stride(2)) != 1
++                    or int(out_t.stride(1)) != D_NOPE):
++                return False
++        return True
 +
 +    @staticmethod
 +    def _identity(a):
@@ -9911,8 +10037,7 @@ index 0000000..564fc57
 +            return None
 +        ctx = getattr(_DECODE_CTX, "state", None)
 +        direct_output = bool(a.get("direct_output", False))
-+        is_final_replay = direct_output or (ctx is not None and ctx.prepared_final)
-+        if prepared is not None and is_final_replay:
++        if prepared is not None and _is_h24_final_program(prepared):
 +            from b12x._lib.compiler import run_compiled
 +            if _is_h24_rope_program(prepared):
 +                angles = current_q_rope_angles()
@@ -9925,7 +10050,7 @@ index 0000000..564fc57
 +                angles_2d = None
 +            else:
 +                return self.inner(*args, **kwargs)
-+            out_t = ctx.output if (ctx is not None and ctx.output is not None) else a["mid_out"].squeeze(2)
++            out_t = self._resolve_output(a, ctx)
 +            sink_t = a.get("attn_sink") if direct_output else (ctx.attn_sink if ctx is not None else None)
 +            runtime_args = _decode_runtime_args(
 +                a["q_all"], a["kv_flat"], a["swa_indices"], a["mid_out"], a["mid_lse"], a["swa_len_t"],
@@ -9964,7 +10089,7 @@ index 0000000..564fc57
 +            return run_compiled(prepared, runtime_args)
 +        if prepared is None and int(a["head_block_offset"]) == 0:
 +            self.pending_merge.pop(getattr(getattr(a["q_all"], "device", None), "index", None), None)
-+        if prepared is not None or not self._eligible(a):
++        if prepared is not None or not self._eligible(a, ctx):
 +            if prepared is not None and current_q_rope_angles() is not None:
 +                raise RuntimeError("H24 decode: q_rope_angles is active during replay of a non-H24 prepared program")
 +            # A prepared b12x program (rows not selected when it was prepared) replays through b12x unchanged.
@@ -9980,11 +10105,12 @@ index 0000000..564fc57
 +                kw["has_extra"] = False
 +            if angles is not None:
 +                kw["angles"] = angles
-+            out_t = ctx.output if (ctx is not None and ctx.output is not None) else a["mid_out"].squeeze(2)
++            out_t = self._resolve_output(a, ctx)
 +            sink_t = a.get("attn_sink") if direct_output else (ctx.attn_sink if ctx is not None else None)
 +            use_final = (
 +                int(a["num_splits"]) == 1
 +                and out_t is not None
++                and out_t.ndim == 3
 +                and int(out_t.stride(2)) == 1
 +                and int(out_t.stride(1)) == D_NOPE
 +                and (direct_output or (ctx is not None and not ctx.return_lse))
@@ -9998,6 +10124,11 @@ index 0000000..564fc57
 +                a["swa_page_size"], a["topk"], a["extra_topk"], a["num_main_chunks"], a["num_splits"],
 +                a["chunks_per_split"], a["stride_kv_block"], a["pbs_extra"], a["stride_extra_kv_block"],
 +                a["indexed_page_table"], a["indexed_num_pages"], **kw)
++            if launched is not None:
++                try:
++                    setattr(launched, "_flare_h24_final", bool(use_final))
++                except (AttributeError, TypeError):
++                    pass
 +            self.pending[index] = identity
 +            if use_final and not direct_output:
 +                self.pending_merge[index] = identity[1]
@@ -10094,10 +10225,10 @@ index 0000000..564fc57
 +    return isinstance(current, _H24Launch) and current.fuse_q_rope and selected(current.policy, int(rows))
 diff --git a/hyperflare_recipes/components/mla_h24_kernel.py b/hyperflare_recipes/components/mla_h24_kernel.py
 new file mode 100644
-index 0000000..5dd9f28
+index 0000000..7d1bc94
 --- /dev/null
 +++ b/hyperflare_recipes/components/mla_h24_kernel.py
-@@ -0,0 +1,1989 @@
+@@ -0,0 +1,2003 @@
 +# SPDX-FileCopyrightText: Copyright (c) 2026 Flare community contributors
 +# SPDX-License-Identifier: Apache-2.0
 +
@@ -11901,18 +12032,32 @@ index 0000000..5dd9f28
 +        if active_chunks == Int32(0):
 +            if cutlass.const_expr(final_epilogue):
 +                if tid < Int32(MATH_THREADS):
-+                    row_base = token_idx.to(Int64) * Int64(self.output_stride_row)
-+                    for step in cutlass.range_constexpr((HEADS * (D_NOPE // 8)) // MATH_THREADS):
-+                        idx = Int32(step * MATH_THREADS) + tid
-+                        h = idx >> Int32(6)
-+                        d8 = (idx & Int32(63)) * Int32(8)
-+                        st_global_v4_u32(
-+                            get_ptr_as_int64(
-+                                mid_out,
-+                                row_base + h.to(Int64) * Int64(self.output_stride_head) + d8.to(Int64),
-+                            ),
-+                            Uint32(0), Uint32(0), Uint32(0), Uint32(0),
-+                        )
++                    if cutlass.const_expr(self.output_stride_dim == 1 and self.output_stride_head % 8 == 0):
++                        row_base = token_idx.to(Int64) * Int64(self.output_stride_row)
++                        for step in cutlass.range_constexpr((HEADS * (D_NOPE // 8)) // MATH_THREADS):
++                            idx = Int32(step * MATH_THREADS) + tid
++                            h = idx >> Int32(6)
++                            d8 = (idx & Int32(63)) * Int32(8)
++                            st_global_v4_u32(
++                                get_ptr_as_int64(
++                                    mid_out,
++                                    row_base + h.to(Int64) * Int64(self.output_stride_head) + d8.to(Int64),
++                                ),
++                                Uint32(0), Uint32(0), Uint32(0), Uint32(0),
++                            )
++                    else:
++                        zero_bf16 = cutlass.BFloat16(0.0)
++                        for step in cutlass.range_constexpr((HEADS * (D_NOPE // 8)) // MATH_THREADS):
++                            idx = Int32(step * MATH_THREADS) + tid
++                            h = idx >> Int32(6)
++                            d8 = (idx & Int32(63)) * Int32(8)
++                            for off in cutlass.range_constexpr(8):
++                                mid_out[token_idx, h, d8 + Int32(off)] = zero_bf16
++                if tid < Int32(HEADS):
++                    if cutlass.const_expr(self.has_sink):
++                        mid_lse[token_idx, tid, Int32(0)] = Float32(attn_sink[tid]) * Float32(LOG2_E)
++                    else:
++                        mid_lse[token_idx, tid, Int32(0)] = Float32(-Float32.inf)
 +            else:
 +                if tid < Int32(HEADS):
 +                    mid_lse[token_idx, tid, split_idx] = Float32(-Float32.inf)
@@ -12089,10 +12234,10 @@ index 0000000..5dd9f28
 +                )
 diff --git a/hyperflare_recipes/components/mla_h24_prefill.py b/hyperflare_recipes/components/mla_h24_prefill.py
 new file mode 100644
-index 0000000..6d35e60
+index 0000000..7f2e335
 --- /dev/null
 +++ b/hyperflare_recipes/components/mla_h24_prefill.py
-@@ -0,0 +1,388 @@
+@@ -0,0 +1,397 @@
 +# SPDX-FileCopyrightText: Copyright (c) 2026 Flare community contributors
 +# SPDX-License-Identifier: Apache-2.0
 +
@@ -12118,6 +12263,7 @@ index 0000000..6d35e60
 +import hashlib
 +import inspect
 +import os
++import threading
 +from pathlib import Path
 +
 +from .mla_h24_decode import (
@@ -12344,9 +12490,17 @@ index 0000000..6d35e60
 +        self.fuse_q_rope = bool(fuse_q_rope)
 +        self.split_angles = bool(split_angles)
 +        self.signature = inspect.signature(inner)
-+        self.pending = {}
++        self._tls = threading.local()
 +        self.applied = []
 +        self.replays = 0
++
++    @property
++    def pending(self):
++        state = getattr(self._tls, "pending", None)
++        if state is None:
++            state = {}
++            self._tls.pending = state
++        return state
 +
 +    @staticmethod
 +    def _eligible(a):
@@ -13896,7 +14050,7 @@ index d955bcd..93ddd33 100644
  
  class PreparedUngatedMLP:
 diff --git a/hyperflare_recipes/components/moe.py b/hyperflare_recipes/components/moe.py
-index 1f970f1..f9202cb 100644
+index 1f970f1..47d4167 100644
 --- a/hyperflare_recipes/components/moe.py
 +++ b/hyperflare_recipes/components/moe.py
 @@ -193,6 +193,77 @@ class PreparedRouter:
@@ -13982,12 +14136,12 @@ index 1f970f1..f9202cb 100644
                   workspace: ScratchArena | torch.Tensor | None = None, router_plan=None,
                   a4_prefill=False, routing=None, router=None, route_output=None, activation_mode=None,
 -                 a_scales=None):
-+                 a_scales=None, reserve_sms: int = 0):
++                 a_scales=None, reserve_sms: int | None = None):
 +        import inspect
          from b12x.moe.fused_moe._binding_ops import materialize_scale_templates
  
-+        if type(reserve_sms) is not int or reserve_sms < 0:
-+            raise ValueError(f"reserve_sms must be a non-negative integer, got {reserve_sms!r}")
++        if reserve_sms is not None and (type(reserve_sms) is not int or reserve_sms < 0):
++            raise ValueError(f"reserve_sms must be a non-negative integer or None, got {reserve_sms!r}")
 +        self.reserve_sms = reserve_sms
          materialize_scale_templates(experts)
          # b12x owns the final weight/scale planes after repacking. Classify those
@@ -14028,7 +14182,7 @@ index 1f970f1..f9202cb 100644
 +            output_layout="routes" if output.ndim == 3 else "token",
 +            input_format="mxfp8" if self.prequantized_input else "bf16",
 +        )
-+        if "reserve_sms" in inspect.signature(fused_moe.ExecutionCapacity).parameters:
++        if reserve_sms is not None and "reserve_sms" in inspect.signature(fused_moe.ExecutionCapacity).parameters:
 +            capacity_kwargs["reserve_sms"] = reserve_sms
          self.plan = fused_moe.plan_execution(
              experts=experts,
@@ -17789,10 +17943,10 @@ index d720a67..8857ff7 100644
                   if name not in ("p", "q", "drafts", "draft_valid", "target_valid", "limits",
 diff --git a/hyperflare_recipes/components/weight_gather.py b/hyperflare_recipes/components/weight_gather.py
 new file mode 100644
-index 0000000..a2240bd
+index 0000000..9e18db0
 --- /dev/null
 +++ b/hyperflare_recipes/components/weight_gather.py
-@@ -0,0 +1,1115 @@
+@@ -0,0 +1,1129 @@
 +# SPDX-FileCopyrightText: Copyright (c) 2026 Flare community contributors
 +# SPDX-License-Identifier: Apache-2.0
 +
@@ -18590,11 +18744,16 @@ index 0000000..a2240bd
 +        self.slice_plan = self._compute_slice_plan(self.geom, self.max_shard_bytes)
 +        self.is_roce = runtime is not None and _roce(runtime)
 +        aux = (
-+            workspace.auxiliary_stream
-+            if isinstance(workspace, ScratchArena) and workspace.overlap and torch.device(device).type == "cuda"
-+            else None
++            None
++            if self.is_roce
++            else (
++                workspace.auxiliary_stream
++                if isinstance(workspace, ScratchArena) and workspace.overlap and torch.device(device).type == "cuda"
++                else None
++            )
 +        )
 +        self.stream_handle = aux.cuda_stream if aux is not None else 0
++        self.use_aux_stream = aux is not None
 +
 +        # Compute exact transient dummy pool size needed for DMA plan declarations (released at finalization).
 +        src_shapes: list[tuple[int, int]] = []
@@ -18736,7 +18895,7 @@ index 0000000..a2240bd
 +            allocated[key] = tuple(bufs)
 +
 +        last_idx = len(launches) - 1
-+        handoff_handle = self._ev_handoff.handle
++        handoff_handle = self._ev_handoff.handle if self.use_aux_stream else -1
 +        prev_dst: torch.Tensor | None = None
 +        for idx, (src_slice, dst_buf, op) in enumerate(launches):
 +            slice_deps = dependencies if idx == 0 else [prev_dst]
@@ -18747,8 +18906,8 @@ index 0000000..a2240bd
 +                slice_deps,
 +                op.handle,
 +                self.stream_handle,
-+                handoff_handle,
-+                done_ev.handle if idx == last_idx else -1,
++                handoff_handle if idx == 0 else -1,
++                done_ev.handle if (self.use_aux_stream and idx == last_idx) else -1,
 +            )
 +            prev_dst = dst_buf
 +        return allocated
@@ -18786,7 +18945,10 @@ index 0000000..a2240bd
 +        dependencies: list[torch.Tensor],
 +    ) -> GatheredDS41AttentionWeights:
 +        """Join Layer 0 gather on ``main`` and unpack ``wq_b``, ``wo_a``, ``wo_b``."""
-+        _weight_event_wait(pending.all_buffers, dependencies, pending.done_ev.handle)
++        if self.use_aux_stream:
++            _weight_event_wait(pending.all_buffers, dependencies, pending.done_ev.handle)
++        elif dependencies:
++            _weight_order_after(pending.all_buffers, dependencies)
 +        return _assemble_ds41_weights(
 +            pending.qb_vals_bufs, pending.qb_sc_bufs,
 +            pending.woa_vals_bufs, pending.woa_sc_bufs,
@@ -18826,7 +18988,10 @@ index 0000000..a2240bd
 +    ) -> list[torch.Tensor]:
 +        """Join Window 1 (``wq_b`` + ``wo_a``) on ``main`` strictly before ``p_mlp_a`` launches."""
 +        bufs = pending.all_buffers
-+        _weight_event_wait(bufs, dependencies, pending.done_ev.handle)
++        if self.use_aux_stream:
++            _weight_event_wait(bufs, dependencies, pending.done_ev.handle)
++        elif dependencies:
++            _weight_order_after(bufs, dependencies)
 +        return bufs
 +
 +    def start_wob(
@@ -18859,7 +19024,10 @@ index 0000000..a2240bd
 +    ) -> list[torch.Tensor]:
 +        """Join Window 2 (``wo_b``) on ``main`` strictly before ``p_mlp_b`` launches."""
 +        bufs = pending.all_buffers
-+        _weight_event_wait(bufs, dependencies, pending.done_ev.handle)
++        if self.use_aux_stream:
++            _weight_event_wait(bufs, dependencies, pending.done_ev.handle)
++        elif dependencies:
++            _weight_order_after(bufs, dependencies)
 +        return bufs
 +
 +    def unpack_layer(
@@ -21048,7 +21216,7 @@ index c302219..c5739fc 100644
          if self.mode == "prefill":
              self.commit(m.lengths, record, m)
 diff --git a/hyperflare_recipes/recipes/deepseek41/bootstrap.py b/hyperflare_recipes/recipes/deepseek41/bootstrap.py
-index da93da3..2faf166 100644
+index da93da3..3caa25f 100644
 --- a/hyperflare_recipes/recipes/deepseek41/bootstrap.py
 +++ b/hyperflare_recipes/recipes/deepseek41/bootstrap.py
 @@ -7,58 +7,90 @@
@@ -21315,7 +21483,7 @@ index da93da3..2faf166 100644
          from ignition.planning import host_shape_error
  
          error = host_shape_error(self.roce_ring, self.roce_chain, None if self.hosts is None else len(self.hosts))
-@@ -182,6 +278,27 @@ class PreparationConfig(BasePreparationConfig):
+@@ -182,6 +278,35 @@ class PreparationConfig(BasePreparationConfig):
          self.speculative_shapes
          if self.speculative_fixed_width is not None and self.speculative_fixed_width not in self.speculative_widths:
              raise ValueError("fixed verification width must belong to the prepared widths")
@@ -21333,6 +21501,9 @@ index da93da3..2faf166 100644
 +            max_width = max(width for _, width in self.copy_verify_shapes)
 +            token_cap = speculative_token_capacity(
 +                self.max_active, max(base_width, max_width), self.speculative_token_capacity)
++            brrr_max_rows = None
++            if self.tp3.brrr_layers:
++                from .brrr import MAX_ROWS as brrr_max_rows
 +            for batch, width in self.copy_verify_shapes:
 +                if batch not in allowed_batches:
 +                    raise ValueError(f"copy_verify_shapes batch {batch} exceeds prepared batch capacities")
@@ -21340,10 +21511,15 @@ index da93da3..2faf166 100644
 +                    raise ValueError("copy_verify_shapes width must exceed base MTP width and stay within 64")
 +                if batch * width > token_cap:
 +                    raise ValueError("copy_verify_shapes batch * width exceeds speculative_token_capacity")
++                if brrr_max_rows is not None and batch * width > brrr_max_rows:
++                    raise ValueError(
++                        f"copy_verify_shapes {batch}x{width} ({batch * width} rows) exceeds "
++                        f"BRRR kernel MAX_ROWS ({brrr_max_rows})"
++                    )
          if self.minimum_pages <= 0 or self.snapshot_budget_bytes <= 0 or self.headroom_bytes < 0:
              raise ValueError("page and snapshot budgets must be positive and headroom nonnegative")
          if self.kv_pages is not None and (type(self.kv_pages) is not int or self.kv_pages < self.minimum_pages):
-@@ -193,7 +310,17 @@ class PreparationConfig(BasePreparationConfig):
+@@ -193,7 +318,17 @@ class PreparationConfig(BasePreparationConfig):
  
      @property
      def prefill_capacities(self):
@@ -21362,7 +21538,7 @@ index da93da3..2faf166 100644
  
      @property
      def batch_capacities(self):
-@@ -209,27 +336,47 @@ class PreparationConfig(BasePreparationConfig):
+@@ -209,27 +344,47 @@ class PreparationConfig(BasePreparationConfig):
  
      @property
      def packed_speculative_shapes(self):
@@ -21416,7 +21592,7 @@ index da93da3..2faf166 100644
  
  
  def _prepare_speculation_catalog(config, speculation, *, add, buffers,
-@@ -238,6 +385,11 @@ def _prepare_speculation_catalog(config, speculation, *, add, buffers,
+@@ -238,6 +393,11 @@ def _prepare_speculation_catalog(config, speculation, *, add, buffers,
          return None
      from hyperflare_recipes.components.parallel_draft import PreparedParallelDraftRound
  
@@ -21428,7 +21604,7 @@ index da93da3..2faf166 100644
      confidence = None
      if config.draft_tokens:
          from ignition.components.capacity import proposal_shapes
-@@ -248,39 +400,134 @@ def _prepare_speculation_catalog(config, speculation, *, add, buffers,
+@@ -248,39 +408,134 @@ def _prepare_speculation_catalog(config, speculation, *, add, buffers,
          buffers["proposal_confidence"] = confidence.device_view
          prefix_limits = torch.zeros(slots, dtype=torch.int32, device=device)
          buffers["speculative_prefix_limits"] = prefix_limits
@@ -21574,7 +21750,7 @@ index da93da3..2faf166 100644
      """Share one RoCE channel across ordered graph collectives on separate hosts."""
      tokens = max(config.prefill_chunk_size, config.decode_tokens, config.request_capacity * config.draft_tokens)
      sample_rows = max(verification_samples, config.request_capacity * config.draft_tokens)
-@@ -291,34 +538,85 @@ def _collective_runtimes(config, group, device, *, coordinator, core_storage, ve
+@@ -291,34 +546,108 @@ def _collective_runtimes(config, group, device, *, coordinator, core_storage, ve
  
          batch = max(config.batch_capacities)
          layouts = (SpeculativeAcceptance.broadcast_layout(batch, max(config.speculative_widths)),)
@@ -21667,10 +21843,33 @@ index da93da3..2faf166 100644
 +        columns=512 * world, ipc=core_storage.peer_storage)
 +
 +
++def _materialize_unbacked_pools(pools, *, primary_exc: BaseException | None = None) -> None:
++    """Re-materialize every ScratchPool with unbacked VMM segments independently.
++
++    Never masks ``primary_exc`` and never skips remaining pools if one pool's
++    ``materialize()`` fails (e.g. under partial OOM).
++    """
++    first_error: Exception | None = None
++    for sp in pools:
++        if sp is None or not getattr(sp, "unbacked", None):
++            continue
++        try:
++            sp.materialize()
++        except Exception as cleanup_exc:
++            if primary_exc is not None:
++                primary_exc.add_note(f"ScratchPool materialize cleanup failed: {cleanup_exc!r}")
++            elif first_error is None:
++                first_error = cleanup_exc
++            else:
++                first_error.add_note(f"Additional ScratchPool materialize cleanup failed: {cleanup_exc!r}")
++    if first_error is not None:
++        raise first_error
++
++
  @torch.no_grad()
  @with_autotune_effort
  def prepare_rank(snapshot, config, *, rank, group, progress=None, core_storage=None):
-@@ -328,13 +626,23 @@ def prepare_rank(snapshot, config, *, rank, group, progress=None, core_storage=N
+@@ -328,13 +657,23 @@ def prepare_rank(snapshot, config, *, rank, group, progress=None, core_storage=N
      shard = TensorParallelShard(rank, len(config.devices))
      device = torch.device("cuda", config.devices[rank])
      torch.cuda.set_device(device)
@@ -21695,7 +21894,7 @@ index da93da3..2faf166 100644
          and max(config.prefill_capacities, default=0) >= 512
      )
      with core_storage.transient():
-@@ -344,7 +652,10 @@ def prepare_rank(snapshot, config, *, rank, group, progress=None, core_storage=N
+@@ -344,242 +683,405 @@ def prepare_rank(snapshot, config, *, rank, group, progress=None, core_storage=N
                                      draft_head_quantization=config.draft_head_quantization,
                                      markov_head_quantization=config.markov_head_quantization,
                                      vocabulary_parallel_sampling=config.vocabulary_parallel_sampling,
@@ -21707,267 +21906,156 @@ index da93da3..2faf166 100644
          release_unused()
      if progress is not None:
          progress("Target head: BF16 checkpoint weights with FP32 accumulation and logits")
-@@ -355,7 +666,8 @@ def prepare_rank(snapshot, config, *, rank, group, progress=None, core_storage=N
-     sequence = torch.zeros(1, dtype=torch.int64, device=device)
-     frame = torch.zeros(1, dtype=torch.int32, device=device)
-     tables = Tables.prepare(manifest, weights.config, tokens=max(config.prefill_chunk_size, config.decode_tokens),
+     transient = contextlib.ExitStack()
+     transient.enter_context(core_storage.transient())
+-    if progress is not None:
+-        progress(f"Resident model tensors: {weights.allocated_bytes / (1 << 30):.3f} GiB per rank")
+-    sequence = torch.zeros(1, dtype=torch.int64, device=device)
+-    frame = torch.zeros(1, dtype=torch.int32, device=device)
+-    tables = Tables.prepare(manifest, weights.config, tokens=max(config.prefill_chunk_size, config.decode_tokens),
 -        device=device, sequence=sequence, frame=frame, host_allocator=core_storage.host_allocate, progress=progress, shard=shard)
-+        device=device, sequence=sequence, frame=frame, host_allocator=core_storage.host_allocate, progress=progress,
-+        shard=shard, shared=tp3.shared_engram_tables(shard.world_size))
-     with phase(progress, "Allocate model state and collectives"):
-         layout = continuation_layout(weights.config, dspark=config.dspark)
-         snapshots = layout.snapshot_capacity(config.snapshot_budget_bytes)
-@@ -373,32 +685,58 @@ def prepare_rank(snapshot, config, *, rank, group, progress=None, core_storage=N
-             storage=core_storage, maximum_pages=total_memory // bytes_per_page,
-             maximum_rows=total_memory // layout.row_bytes,
-             backed_slots=min(state_rows + 1, 1 + execution_rows + slots), dspark=config.dspark)
+-    with phase(progress, "Allocate model state and collectives"):
+-        layout = continuation_layout(weights.config, dspark=config.dspark)
+-        snapshots = layout.snapshot_capacity(config.snapshot_budget_bytes)
+-        if snapshots < 1:
+-            raise ValueError("snapshot budget must hold a complete DeepSeek continuation")
+-        slots, blocks = config.request_capacity, config.context // PAGE_TOKENS
+-        execution_rows = slots * (max(config.speculative_widths) if config.dspark else 1)
+-        state_rows = snapshots + execution_rows
+-        pages = (config.prefill_chunk_size + PAGE_TOKENS - 1) // PAGE_TOKENS + 2 * slots
+-        if config.kv_pages is not None:
+-            pages = config.kv_pages
+-        bytes_per_page = page_bytes(weights.config)
+-        total_memory = virtual_device_memory(device, group, tuning_replica=config.tuning_replica)
+-        pool = ContinuationPool.allocate(weights.config, state_rows + 1, pages, device,
+-            storage=core_storage, maximum_pages=total_memory // bytes_per_page,
+-            maximum_rows=total_memory // layout.row_bytes,
+-            backed_slots=min(state_rows + 1, 1 + execution_rows + slots), dspark=config.dspark)
 -        requests = DeviceRequestState.allocate(device, vocab_size=129280, capacity=slots)
-+        steering = weights.steering is not None
-+        requests = DeviceRequestState.allocate(device, vocab_size=129280, capacity=slots, steering=steering)
-         inputs = BatchInputs.allocate(config.prefill_chunk_size, blocks, device, capacity=slots)
+-        inputs = BatchInputs.allocate(config.prefill_chunk_size, blocks, device, capacity=slots)
 -        admission = AdmissionBuffers.allocate(device, vocab_size=129280, capacity=slots)
-+        admission = AdmissionBuffers.allocate(device, vocab_size=129280, capacity=slots, steering=steering)
-         commands = StateCommands.allocate(device, capacity=slots)
+-        commands = StateCommands.allocate(device, capacity=slots)
 -        completion = CompletionOutputs.allocate((2, slots, VECTOR_TOKENS_FIELD + config.completion_token_capacity), device=device)
 -        verification_samples = (slots * max(config.speculative_widths)
 -                                if config.packed_verification else config.decode_tokens)
-+        completion = CompletionOutputs.allocate((2, slots, VECTOR_TOKENS_FIELD + config.completion_token_capacity),
-+                                                device=device, generation_logprobs=not tp3.no_generation_logprobs)
-+        verification_samples = max(
-+            slots * max(config.speculative_widths)
-+            if config.packed_verification else config.decode_tokens,
-+            max((batch * width for batch, width in config.copy_verify_shapes), default=0),
-+        )
-+        if progress is not None and any(getattr(tp3, name) for name in VRAM_RECLAIM):
-+            progress("TP3 VRAM reclaim (PCIe channels): " + ", ".join(
-+                f"{name}={value}" for name, value in vram_reclaim_report(config, verification_samples).items()))
-         collective, prefill_collective, vocabulary_collective, result_collective, draft_vocabulary_collective = _collective_runtimes(
-             config, group, device, coordinator=coordinator, core_storage=core_storage,
+-        collective, prefill_collective, vocabulary_collective, result_collective, draft_vocabulary_collective = _collective_runtimes(
+-            config, group, device, coordinator=coordinator, core_storage=core_storage,
 -            verification_samples=verification_samples)
-+            verification_samples=verification_samples, load_engram_full=load_engram_full)
-+        kv_collective = _kv_gather_runtime(
-+            config, group, device, coordinator=coordinator, core_storage=core_storage)
-+        context_collective = _context_gather_runtime(
-+            config, group, device, coordinator=coordinator, core_storage=core_storage,
-+            collective=collective)
-         sampling_collective = logprob_collective = None
-+        wide_sampling_collectives = {}
-         if config.vocabulary_parallel_sampling and shard.world_size > 1:
-             sampling_collective = (collective if coordinator.spans_hosts else create_all_gather_runtime(
-                 group, device, max_rows=verification_samples, columns=64 * shard.world_size,
-                 ipc=core_storage.peer_storage))
+-        sampling_collective = logprob_collective = None
+-        if config.vocabulary_parallel_sampling and shard.world_size > 1:
+-            sampling_collective = (collective if coordinator.spans_hosts else create_all_gather_runtime(
+-                group, device, max_rows=verification_samples, columns=64 * shard.world_size,
+-                ipc=core_storage.peer_storage))
 -            logprob_collective = (collective if coordinator.spans_hosts else create_all_gather_runtime(
-+            for words, max_rows in _wide_sampling_collective_specs(config.copy_verify_shapes):
-+                wide_sampling_collectives[words] = (collective if coordinator.spans_hosts else create_all_gather_runtime(
-+                    group, device, max_rows=max_rows, columns=2 * words * shard.world_size,
-+                    ipc=core_storage.peer_storage))
-+            logprob_collective = (None if tp3.no_generation_logprobs
-+                else collective if coordinator.spans_hosts else create_all_gather_runtime(
-                 group, device, max_rows=verification_samples, columns=512 * shard.world_size,
-                 ipc=core_storage.peer_storage))
+-                group, device, max_rows=verification_samples, columns=512 * shard.world_size,
+-                ipc=core_storage.peer_storage))
 -        tables = replace(tables, readiness_runtime=collective)
-+        tables = replace(tables, readiness_runtime=None if tp3.engram_no_readiness_barrier else collective,
-+                         share_token_map=tp3.share_engram_token_map)
-         identity = hashlib.sha256(json.dumps({"config": json.loads((metadata_path / "config.json").read_text()),
-             "headers": [s.header_sha256 for s in manifest.shards], "world_size": shard.world_size,
-             "contract": "deepseek41.graph-inputs.v1"}, sort_keys=True).encode()).hexdigest()
-+        preparation_identity = identity
-+        if weights.steering is not None and not tp3.steering_plain_identity:
-+            preparation_identity = hashlib.sha256(
-+                bytes.fromhex(identity) + weights.steering.sha256
-+            ).hexdigest()
-         session = RecordedPreparationSession(
+-        identity = hashlib.sha256(json.dumps({"config": json.loads((metadata_path / "config.json").read_text()),
+-            "headers": [s.header_sha256 for s in manifest.shards], "world_size": shard.world_size,
+-            "contract": "deepseek41.graph-inputs.v1"}, sort_keys=True).encode()).hexdigest()
+-        session = RecordedPreparationSession(
 -            compile_workers=config.compile_workers, autotune_effort=config.autotune_effort, tuning_replica=config.tuning_replica,
-+            compile_workers=config.compile_workers, autotune_effort=config.autotune_effort,
-+            tuning_replica=config.tuning_replica, compile_headroom_bytes=config.compile_headroom_bytes,
-             native_dense_activations=config.native_dense_activations, lock_gpu_clocks=config.lock_gpu_clocks,
+-            native_dense_activations=config.native_dense_activations, lock_gpu_clocks=config.lock_gpu_clocks,
 -            device=device, checkpoint=identity,
-+            device=device, checkpoint=preparation_identity,
-             workload_schema="deepseek41-text", numerical_policy="default", coordinator=coordinator,
-             headroom_bytes=config.headroom_bytes, benchmark_storage=core_storage)
-         session.__enter__()
-@@ -410,49 +748,107 @@ def prepare_rank(snapshot, config, *, rank, group, progress=None, core_storage=N
-         if (weights.config.decoder_start is not None
-                 and weights.config.text["candidate_source_layer_id"] >= weights.config.decoder_start):
-             candidate_tokens = min(candidate_tokens, 128)
+-            workload_schema="deepseek41-text", numerical_policy="default", coordinator=coordinator,
+-            headroom_bytes=config.headroom_bytes, benchmark_storage=core_storage)
+-        session.__enter__()
+-        session.register_benchmark_resource("continuations", pool, restore=pool.clear_for_preparation)
+-        arena = ScratchArena(device, overlap=config.stream_overlap)
+-        session.register_scratch(arena)
+-        examples = {}
+-        candidate_tokens = config.prefill_chunk_size
+-        if (weights.config.decoder_start is not None
+-                and weights.config.text["candidate_source_layer_id"] >= weights.config.decoder_start):
+-            candidate_tokens = min(candidate_tokens, 128)
 -        prefill_storage = Scratch.allocate(config.prefill_chunk_size, 1, shard.world_size, device,
 -            candidate_tokens=candidate_tokens)
 -        scored_storage = (Scratch.allocate(config.prefill_chunk_size, 1, shard.world_size, device,
 -            candidate_tokens=config.prefill_chunk_size)
 -            if config.prompt_logprobs else None)
 -        decoder_storage = Scratch.allocate(config.decode_tokens, verification_samples, shard.world_size, device)
-+        prefill_engram_chunk_rows = 0 if load_engram_full else tp3.engram_chunk_rows
-+        scratch_options = dict(engram_chunk_rows=tp3.engram_chunk_rows, share_engram_residual=tp3.share_engram_residual)
-+        prefill_scratch_options = dict(engram_chunk_rows=prefill_engram_chunk_rows,
-+                                       share_engram_residual=tp3.share_engram_residual,
-+                                       engram_full_projection=load_engram_full)
-+        scratch_pool = core_storage.scratch_pool()
-+        scratch_pool_b = core_storage.scratch_pool() if not config.joint_tuning else None
-+        if scratch_pool_b is not None:
-+            prefill_storage = Scratch.allocate(config.prefill_chunk_size, 1, shard.world_size, device,
-+                candidate_tokens=candidate_tokens, split_pools=(scratch_pool, scratch_pool_b),
-+                **prefill_scratch_options)
-+        else:
-+            with scratch_pool:
-+                prefill_storage = Scratch.allocate(config.prefill_chunk_size, 1, shard.world_size, device,
-+                    candidate_tokens=candidate_tokens, **prefill_scratch_options)
-+            if not config.joint_tuning:
-+                scratch_pool.release_backing()
-+        scored_scratch_pool = core_storage.scratch_pool() if config.prompt_logprobs else None
-+        scored_scratch_pool_b = (core_storage.scratch_pool()
-+            if scored_scratch_pool is not None and not config.joint_tuning else None)
-+        if scored_scratch_pool is not None:
-+            if scored_scratch_pool_b is not None:
-+                scored_storage = Scratch.allocate(config.prefill_chunk_size, 1, shard.world_size, device,
-+                    candidate_tokens=config.prefill_chunk_size,
-+                    split_pools=(scored_scratch_pool, scored_scratch_pool_b), **scratch_options)
-+            else:
-+                with scored_scratch_pool:
-+                    scored_storage = Scratch.allocate(config.prefill_chunk_size, 1, shard.world_size, device,
-+                        candidate_tokens=config.prefill_chunk_size, **scratch_options)
-+                if not config.joint_tuning:
-+                    scored_scratch_pool.release_backing()
-+        else:
-+            scored_storage = None
-+        decoder_storage = Scratch.allocate(config.decode_tokens, verification_samples, shard.world_size, device,
-+            **scratch_options)
-         vision_state = vision_inputs = vision_prefill = vision_storage = feature_pool = None
-         if weights.vision is not None:
-             vision_inputs = VisionInputs.allocate(device, patches=max(PATCH_CAPACITIES))
-             vision_prefill = PrefillVisionInputs.allocate(config.prefill_chunk_size, device)
+-        vision_state = vision_inputs = vision_prefill = vision_storage = feature_pool = None
+-        if weights.vision is not None:
+-            vision_inputs = VisionInputs.allocate(device, patches=max(PATCH_CAPACITIES))
+-            vision_prefill = PrefillVisionInputs.allocate(config.prefill_chunk_size, device)
 -            feature_pool = core_storage.scratch_pool()
 -            with feature_pool:
 -                feature_arena = torch.zeros((config.image_concurrency, 4096,
 -                    weights.vision["image_start"].numel()), dtype=torch.bfloat16, device=device)
-+            arena_shape = (config.image_concurrency, 4096, weights.vision["image_start"].numel())
-+            if tp3.vision_arena_host:
-+                feature_arena = core_storage.host_allocate("vision_feature_arena", arena_shape,
-+                                                           torch.bfloat16).device_view
-+            else:
-+                feature_pool = core_storage.scratch_pool()
-+                with feature_pool:
-+                    feature_arena = torch.zeros(arena_shape, dtype=torch.bfloat16, device=device)
-             vision_state = VisionState(weights.vision, inputs, vision_prefill, requests, features=4096,
-                 token_base=129280, sentinel_names=("image_start", "image_start", "image_newline", "image_end"),
-                 feature_type=1, image_slots=config.image_concurrency, arena=feature_arena)
-             vision_storage = {}
-         decoder_factory, draft_factory = _forward_factories(config.mla_compute_mode,
-             vision=vision_state,
+-            vision_state = VisionState(weights.vision, inputs, vision_prefill, requests, features=4096,
+-                token_base=129280, sentinel_names=("image_start", "image_start", "image_newline", "image_end"),
+-                feature_type=1, image_slots=config.image_concurrency, arena=feature_arena)
+-            vision_storage = {}
+-        decoder_factory, draft_factory = _forward_factories(config.mla_compute_mode,
+-            vision=vision_state,
 -            draft_vocabulary_runtime=draft_vocabulary_collective, examples=examples,
 -            row_shard_prefill=config.row_shard_prefill)
-+            draft_vocabulary_runtime=draft_vocabulary_collective,
-+            kv_runtime=kv_collective, examples=examples, tp3=tp3,
-+            row_shard_prefill=config.row_shard_prefill,
-+            row_shard_attention=config.row_shard_attention)
-         buffers = dict(inputs.buffers(), **tables.buffers(), **commands.buffers(), **{
-             name: getattr(admission, name) for name in admission.__dataclass_fields__},
-             state_pool=pool.backing, memory_capacity=pool.memory_capacity,
-             sampling_grammar_mask=requests.grammar_mask, frame_index=frame,
-             submission_sequence=sequence, **completion.buffers())
-+        lookahead_inputs = (
-+            LookaheadInputs.allocate(config.prefill_chunk_size, config.request_capacity, device)
-+            if tables.prefetch_mailboxes else None
-+        )
-+        if lookahead_inputs is not None:
-+            buffers.update(lookahead_inputs.buffers())
-         if vision_state is not None:
-             buffers.update(vision_inputs.buffers(), **vision_prefill.buffers())
-+        if context_collective is not None:
-+            context_factory = partial(context_factory, runtime=context_collective, coordinator=coordinator)
-+        scored_context_factory = (
-+            partial(PreparedContext, runtime=context_collective, coordinator=coordinator)
-+            if context_collective is not None else PreparedContext
-+        )
-         forwards, signatures, metadata, scratch = {}, {}, {}, {}
-         speculation = None
-         if config.dspark:
-             from hyperflare_recipes.components.dspark import DSparkForwards, SpeculativePreparation
- 
-+            if tp3.markov_tile_rows is not None and not config.vocabulary_parallel_sampling:
-+                raise ValueError("tp3.markov_tile_rows needs --vocabulary-parallel-sampling")
-+            if tp3.markov_stage_rows and not config.vocabulary_parallel_sampling:
-+                raise ValueError("tp3.markov_stage_rows needs --vocabulary-parallel-sampling")
-             speculation = SpeculativePreparation(weights, tables, pool, requests, inputs, decoder_storage,
+-        buffers = dict(inputs.buffers(), **tables.buffers(), **commands.buffers(), **{
+-            name: getattr(admission, name) for name in admission.__dataclass_fields__},
+-            state_pool=pool.backing, memory_capacity=pool.memory_capacity,
+-            sampling_grammar_mask=requests.grammar_mask, frame_index=frame,
+-            submission_sequence=sequence, **completion.buffers())
+-        if vision_state is not None:
+-            buffers.update(vision_inputs.buffers(), **vision_prefill.buffers())
+-        forwards, signatures, metadata, scratch = {}, {}, {}, {}
+-        speculation = None
+-        if config.dspark:
+-            from hyperflare_recipes.components.dspark import DSparkForwards, SpeculativePreparation
+-
+-            speculation = SpeculativePreparation(weights, tables, pool, requests, inputs, decoder_storage,
 -                draft_tokens=config.draft_tokens, completion=completion, frame=frame, sequence=sequence,
-+                draft_tokens=config.draft_tokens, copy_draft_tokens=config.max_copy_drafts,
-+                completion=completion, frame=frame, sequence=sequence,
-                 session=session, workspace=arena,
-                 runtime=collective, vocabulary_runtime=vocabulary_collective,
-                 markov_runtime=None, coordinator=coordinator, result_runtime=result_collective,
-                 block_proposal_broadcast=True,
-                 vocabulary_parallel_sampling=config.vocabulary_parallel_sampling,
+-                session=session, workspace=arena,
+-                runtime=collective, vocabulary_runtime=vocabulary_collective,
+-                markov_runtime=None, coordinator=coordinator, result_runtime=result_collective,
+-                block_proposal_broadcast=True,
+-                vocabulary_parallel_sampling=config.vocabulary_parallel_sampling,
 -                sampling_runtime=sampling_collective, logprob_runtime=logprob_collective,
 -                forwards=DSparkForwards(decoder_factory, DraftScratch, _CONTEXT,
-+                sampling_runtime=sampling_collective,
-+                verification_sampling_runtimes=wide_sampling_collectives,
-+                logprob_runtime=logprob_collective,
-+                share_vocabulary_columns=tp3.share_vocab_columns,
-+                stage_markov_rows=tp3.markov_stage_rows,
-+                logprob_single_exchange=tp3.logprob_single_exchange,
-+                markov_tile_rows=tp3.markov_tile_rows,
-+                forwards=DSparkForwards(decoder_factory, DraftScratch, context_factory,
-                     draft_factory, PreparedMarkov))
- 
-     scoring = PromptScoring.allocate(config, device, buffers, frame=frame, group=group,
-@@ -462,25 +858,43 @@ def prepare_rank(snapshot, config, *, rank, group, progress=None, core_storage=N
- 
-     modes = serving_modes(config.dspark, config.mtp_only)
-     has_terminal_prefill = hasattr(_pb2, "TERMINAL_PREFILL") and weights.config.decoder_start is not None
+-                    draft_factory, PreparedMarkov))
+-
+-    scoring = PromptScoring.allocate(config, device, buffers, frame=frame, group=group,
+-        ipc=core_storage.peer_storage, runtime=collective, coordinator=coordinator)
+-    del manifest
+-    from ignition.preparation import runtime_core_pb2 as _pb2
+-
+-    modes = serving_modes(config.dspark, config.mtp_only)
+-    has_terminal_prefill = hasattr(_pb2, "TERMINAL_PREFILL") and weights.config.decoder_start is not None
 -    terminal_prefill_count = sum(1 for capacity in config.prefill_capacities if capacity > 128) if has_terminal_prefill else 0
-+    if has_terminal_prefill:
-+        terminal_split = (
-+            set(encoder_capacities(tp3.prefill_skip_suffix, config.prefill_capacities, chunk=config.prefill_chunk_size))
-+            if tp3.prefill_skip_suffix
-+            else {capacity for capacity in config.prefill_capacities if capacity > 128}
-+        )
-+    else:
-+        terminal_split = set()
-+    world = len(config.devices)
-     count = (len(modes) * (prefill_graph_count(config.prefill_capacities, scoring)
+-    count = (len(modes) * (prefill_graph_count(config.prefill_capacities, scoring)
 -                           + terminal_prefill_count
-+                           + len(terminal_split)
-                            + 4 * len(config.batch_capacities))
-              + len(config.speculative_shapes) + len(config.packed_speculative_shapes)
-+             + len(config.copy_verify_shapes)
-              + (len(config.batch_capacities) if False in modes else 0))
-     count += len(PATCH_CAPACITIES) if vision_state is not None else 0
-+    count += len(modes) * (
-+        sum(len(split_variants(tp3, mode="prefill", capacity=capacity, scoring=None, world=world, graph="prefill")) - 1
-+            for capacity in config.prefill_capacities)
-+        + sum(len(split_variants(tp3, mode="prefill", capacity=capacity, scoring=None, world=world,
-+                                 graph="terminal_prefill")) - 1 for capacity in terminal_split)
-+    )
-     catalog_bytes = {}
-     catalog_previous = torch.cuda.memory_allocated(device)
-     with phase(progress, "Construct graph catalog", total=count) as stage:
+-                           + 4 * len(config.batch_capacities))
+-             + len(config.speculative_shapes) + len(config.packed_speculative_shapes)
+-             + (len(config.batch_capacities) if False in modes else 0))
+-    count += len(PATCH_CAPACITIES) if vision_state is not None else 0
+-    catalog_bytes = {}
+-    catalog_previous = torch.cuda.memory_allocated(device)
+-    with phase(progress, "Construct graph catalog", total=count) as stage:
 -        def add(name, forward, kind, rows, tokens, fields, *, enabled=None, packed_tokens=0, draft_tokens=None):
-+        def add(name, forward, kind, rows, tokens, fields, *, enabled=None, packed_tokens=0, draft_tokens=None,
-+                draft_source=1):
-             nonlocal catalog_previous
-             if kind == "scored_prefill":
-                 forward = PreparedScoredPrefill(forward, requests, inputs)
-                 fields = (*fields, "prompt_target_tokens")
-             forwards[name] = forward
-+            source_kwargs = {"draft_source": draft_source} if draft_source != 1 else {}
-             signatures[name] = GraphSignature(kind, rows, tokens, tuple(fields), speculation_enabled=enabled,
-                                               packed_token_capacity=packed_tokens, draft_tokens=draft_tokens,
+-            nonlocal catalog_previous
+-            if kind == "scored_prefill":
+-                forward = PreparedScoredPrefill(forward, requests, inputs)
+-                fields = (*fields, "prompt_target_tokens")
+-            forwards[name] = forward
+-            signatures[name] = GraphSignature(kind, rows, tokens, tuple(fields), speculation_enabled=enabled,
+-                                              packed_token_capacity=packed_tokens, draft_tokens=draft_tokens,
 -                confidence_width=draft_tokens if "speculative_prefix_limits" in fields else 0)
-+                confidence_width=draft_tokens if "speculative_prefix_limits" in fields else 0,
-+                **source_kwargs)
-             allocated = torch.cuda.memory_allocated(device)
-             catalog_bytes[kind] = catalog_bytes.get(kind, 0) + allocated - catalog_previous
-             catalog_previous = allocated
-@@ -493,48 +907,74 @@ def prepare_rank(snapshot, config, *, rank, group, progress=None, core_storage=N
-             for kind, mode, capacities in prefill_modes(
-                     config.prefill_capacities, () if enabled else config.batch_capacities, scoring):
-                 for capacity in capacities:
+-            allocated = torch.cuda.memory_allocated(device)
+-            catalog_bytes[kind] = catalog_bytes.get(kind, 0) + allocated - catalog_previous
+-            catalog_previous = allocated
+-            stage.update(advance=1)
+-
+-        forward_inputs = (*inputs.buffers(), "sampling_grammar_mask")
+-        for enabled in modes:
+-            suffix = "-no-mtp" if config.dspark and not enabled else ""
+-            mode_weights = weights if enabled else replace(weights, draft=None)
+-            for kind, mode, capacities in prefill_modes(
+-                    config.prefill_capacities, () if enabled else config.batch_capacities, scoring):
+-                for capacity in capacities:
 -                    variants = (
-+                    prefill_variants = (
-                         (("prefill", True, False), ("terminal_prefill", False, True))
+-                        (("prefill", True, False), ("terminal_prefill", False, True))
 -                        if has_terminal_prefill and kind == "prefill" and capacity > 128
-+                        if kind == "prefill" and capacity in terminal_split
-                         else ((kind, False, True),)
-                     )
+-                        else ((kind, False, True),)
+-                    )
 -                    for graph_kind, encoder_only, sample in variants:
 -                        rows = 1 if mode == "prefill" else capacity
 -                        name = f"{graph_kind}{capacity}" + (suffix if mode == "prefill" else "")
@@ -21994,117 +22082,424 @@ index da93da3..2faf166 100644
 -                            sample=sample)
 -                        fields = (*forward_inputs, "vision_token_indices", "vision_feature_slot") if mode == "prefill" and vision_state is not None else forward_inputs
 -                        add(name, forward, graph_kind, rows, capacity if mode == "prefill" else 1, fields, enabled=enabled)
-+                    for graph_kind, encoder_only, sample in prefill_variants:
-+                        for variant in split_variants(tp3, mode=mode, capacity=capacity,
-+                                scoring=scoring if graph_kind == "scored_prefill" else None,
-+                                world=world, graph=graph_kind):
-+                            rows = 1 if mode == "prefill" else capacity
-+                            name = f"{graph_kind}{capacity}" + (suffix if mode == "prefill" else "")
-+                            if variant:
-+                                name = context_variant_name(name, tp3.index_row_split_min_context)
-+                            metadata[name] = Metadata.allocate(capacity, rows, blocks, device)
-+                            storage = prefill_storage if mode == "prefill" else decoder_storage
-+                            if graph_kind == "scored_prefill":
-+                                storage = scored_storage
-+                            scratch[name] = storage.rows(capacity, rows)
-+                            use_prefill_rt = mode == "prefill" and capacity >= 512
-+                            prefill_tail = collective if prefill_collective is not collective and use_prefill_rt else None
-+                            decoder = decoder_factory(mode_weights, tables, scratch[name], metadata[name], pool,
-+                                mode=mode,
-+                                scoring=scoring if graph_kind == "scored_prefill" else None,
-+                                runtime=prefill_collective if use_prefill_rt else collective,
-+                                suffix_runtime=collective if use_prefill_rt else None,
-+                                tail_runtime=prefill_tail,
-+                                vocabulary_runtime=vocabulary_collective,
-+                                coordinator=coordinator, session=session, name=name, workspace=arena,
-+                                encoder_only=encoder_only, index_split_variant=variant,
-+                                lookahead_inputs=lookahead_inputs if graph_kind == "prefill" else None)
-+                            batch = PreparedBatch(inputs, requests, metadata[name], mode=mode, shard=shard, pool=pool,
-+                                input_vocabulary=INPUT_VOCABULARY if vision_state is not None else None,
-+                                validate_prefill=vision_state.validate_prefill if vision_state is not None and mode == "prefill" else None,
-+                                )
-+                            forward = PreparedGeneration(decoder, batch, completion, frame, sequence, runtime=collective,
-+                                coordinator=coordinator, session=session, name=name + ".generation", workspace=arena,
-+                                context_factory=scored_context_factory if graph_kind == "scored_prefill" else context_factory,
-+                                sample=sample)
-+                            fields = (*forward_inputs, "vision_token_indices", "vision_feature_slot") if mode == "prefill" and vision_state is not None else forward_inputs
-+                            if graph_kind == "prefill" and lookahead_inputs is not None:
-+                                fields = (*fields, "lookahead_token_ids", "lookahead_query_lengths")
-+                            add(name, forward, graph_kind, rows, capacity if mode == "prefill" else 1, fields, enabled=enabled)
-         confidence = _prepare_speculation_catalog(config, speculation, add=add, buffers=buffers,
-             forward_inputs=forward_inputs,
-             host_allocate=core_storage.host_allocate, device=device)
-         if vision_state is not None:
-+            stage_vision = tp3.vision_stage
-+            if stage_vision and not vision_host_parked(weights.vision, core_storage.host_regions):
-+                if progress is not None:
-+                    progress("tp3.vision_stage ignored: the vision tower is not host-parked; using it resident")
-+                stage_vision = False
-+            staged_bytes = None
-+            largest = max(PATCH_CAPACITIES)
-+            vision_storage[largest] = VisionScratch.allocate(largest, device, hidden=5120)
-             for capacity in reversed(PATCH_CAPACITIES):
-                 name = f"vision{capacity}"
+-        confidence = _prepare_speculation_catalog(config, speculation, add=add, buffers=buffers,
+-            forward_inputs=forward_inputs,
+-            host_allocate=core_storage.host_allocate, device=device)
+-        if vision_state is not None:
+-            for capacity in reversed(PATCH_CAPACITIES):
+-                name = f"vision{capacity}"
 -                vision_storage[capacity] = VisionScratch.allocate(capacity, device, hidden=5120)
-+                vision_storage[capacity] = vision_storage[largest].rows(capacity)
-                 encoder = PreparedVision(weights.vision, vision_storage[capacity], vision_inputs,
+-                encoder = PreparedVision(weights.vision, vision_storage[capacity], vision_inputs,
 -                    session=session, workspace=arena, name=name)
-+                    session=session, workspace=arena, name=name, stage_weights=stage_vision,
-+                    kernel_copy=tp3.vision_stage_copy == "kernel", examples=examples)
-+                staged_bytes = encoder.staging_bytes
-                 add(name, PreparedVisionGeneration(encoder, vision_state, completion, frame, sequence),
-                     "vision", 1, capacity, (*vision_inputs.buffers(), "vision_feature_slot"))
-+            if staged_bytes is not None and progress is not None:
-+                block, resident, aligner = staged_bytes
-+                progress(f"vision weight staging ({tp3.vision_stage_copy}, main stream, forward-local copies): "
-+                         f"{(32 * block + resident + aligner) >> 20} MiB copied per image ({block >> 20} MiB per "
-+                         f"block, {resident >> 20} MiB patch embedding + final norm, {aligner >> 20} MiB aligner)")
-         row_inputs = ("request_state_rows", "row_slot_ids", "row_generations", "live_rows")
-         for enabled in modes:
-             suffix = "-no-mtp" if config.dspark and not enabled else ""
-@@ -554,32 +994,60 @@ def prepare_rank(snapshot, config, *, rank, group, progress=None, core_storage=N
-                     fields = row_inputs if mode == "snapshot" else ("request_state_rows", *admission.__dataclass_fields__)
-                     add(name, forward, mode, capacity, 1, (*fields, "page_tables", *commands.buffers()), enabled=enabled)
-     transient.close()
-+    check_brrr_decisions(group)
-+    from hyperflare_recipes.recipes.deepseek41.brrr import draft_engine as brrr_draft_engine, engine as brrr_engine, placement_line
-+    if brrr_engine() is not None:
-+        print(placement_line(brrr_engine()), flush=True)
-+    if brrr_draft_engine() is not None:
-+        print(placement_line(brrr_draft_engine()), flush=True)
-     release_unused()
-+    torch.cuda.empty_cache()
-     if progress is not None:
-         progress(f"before tuning: {torch.cuda.memory_allocated(device) >> 20} MiB allocated, "
-                  f"{torch.cuda.memory_reserved(device) >> 20} MiB reserved, "
-                  f"{torch.cuda.mem_get_info(device)[0] >> 20} MiB free")
-         progress(f"Graph operand allocation by operation: {catalog_bytes}")
-+        shared = declaration_summary(examples)
-+        progress(f"Shared declaration examples: {shared['roles']} roles, {shared['allocated'] >> 20} MiB allocated, "
-+                 f"{shared['largest'] >> 20} MiB largest per role, {shared['superseded'] >> 20} MiB superseded"
-+                 + (f" (grown: {', '.join(f'{role} {size >> 20} MiB' for role, size in sorted(shared['grown'].items()))})"
-+                    if shared["grown"] else ""))
-     def materialize():
-         if feature_pool is not None:
-             feature_pool.materialize()
-+        if scratch_pool.pool is not None:
-+            scratch_pool.materialize()
-+        if scratch_pool_b is not None and scratch_pool_b.pool is not None:
-+            scratch_pool_b.materialize()
-+        if scored_scratch_pool is not None and scored_scratch_pool.pool is not None:
-+            scored_scratch_pool.materialize()
-+        if scored_scratch_pool_b is not None and scored_scratch_pool_b.pool is not None:
-+            scored_scratch_pool_b.materialize()
-         pool.clear_for_preparation()
- 
-+    can_contextual = _can_race_contextual_plans(config, signatures, device)
-     if feature_pool is not None:
-         feature_pool.release_backing()
-+    if can_contextual:
-+        for _sp in (scratch_pool, scratch_pool_b, scored_scratch_pool, scored_scratch_pool_b):
-+            if _sp is not None and _sp.pool is not None:
-+                _sp.materialize()
+-                add(name, PreparedVisionGeneration(encoder, vision_state, completion, frame, sequence),
+-                    "vision", 1, capacity, (*vision_inputs.buffers(), "vision_feature_slot"))
+-        row_inputs = ("request_state_rows", "row_slot_ids", "row_generations", "live_rows")
+-        for enabled in modes:
+-            suffix = "-no-mtp" if config.dspark and not enabled else ""
+-            mode_weights = weights if enabled else replace(weights, draft=None)
+-            for capacity in config.batch_capacities:
+-                name = f"resume{capacity}" + suffix
+-                forward = PreparedResume(mode_weights, requests, pool, inputs, completion, frame, sequence,
+-                    rows=capacity, runtime=collective, vocabulary_runtime=vocabulary_collective,
+-                    coordinator=coordinator, session=session, name=name, logits_dtype=torch.float32,
+-                    workspace=arena)
+-                add(name, forward, "resume", capacity, 1, (*row_inputs, "sampling_grammar_mask"), enabled=enabled)
+-                for mode in ("init", "restore", "snapshot"):
+-                    name = f"{mode}{capacity}" + suffix
+-                    forward = PreparedMaintenance(mode, requests, pool, commands, inputs, completion, frame, sequence,
+-                        runtime=collective, coordinator=coordinator, session=session, name=name,
+-                        capacity=capacity, admission_buffers=admission, draft_state=enabled)
+-                    fields = row_inputs if mode == "snapshot" else ("request_state_rows", *admission.__dataclass_fields__)
+-                    add(name, forward, mode, capacity, 1, (*fields, "page_tables", *commands.buffers()), enabled=enabled)
+-    transient.close()
+-    release_unused()
+-    if progress is not None:
+-        progress(f"before tuning: {torch.cuda.memory_allocated(device) >> 20} MiB allocated, "
+-                 f"{torch.cuda.memory_reserved(device) >> 20} MiB reserved, "
+-                 f"{torch.cuda.mem_get_info(device)[0] >> 20} MiB free")
+-        progress(f"Graph operand allocation by operation: {catalog_bytes}")
+-    def materialize():
+-        if feature_pool is not None:
+-            feature_pool.materialize()
+-        pool.clear_for_preparation()
+-
+-    if feature_pool is not None:
+-        feature_pool.release_backing()
++    session = None
++    scratch_pool = scratch_pool_b = scored_scratch_pool = scored_scratch_pool_b = feature_pool = None
++    primary_exc: BaseException | None = None
      try:
++        if progress is not None:
++            progress(f"Resident model tensors: {weights.allocated_bytes / (1 << 30):.3f} GiB per rank")
++        sequence = torch.zeros(1, dtype=torch.int64, device=device)
++        frame = torch.zeros(1, dtype=torch.int32, device=device)
++        tables = Tables.prepare(manifest, weights.config, tokens=max(config.prefill_chunk_size, config.decode_tokens),
++            device=device, sequence=sequence, frame=frame, host_allocator=core_storage.host_allocate, progress=progress,
++            shard=shard, shared=tp3.shared_engram_tables(shard.world_size))
++        with phase(progress, "Allocate model state and collectives"):
++            layout = continuation_layout(weights.config, dspark=config.dspark)
++            snapshots = layout.snapshot_capacity(config.snapshot_budget_bytes)
++            if snapshots < 1:
++                raise ValueError("snapshot budget must hold a complete DeepSeek continuation")
++            slots, blocks = config.request_capacity, config.context // PAGE_TOKENS
++            execution_rows = slots * (max(config.speculative_widths) if config.dspark else 1)
++            state_rows = snapshots + execution_rows
++            pages = (config.prefill_chunk_size + PAGE_TOKENS - 1) // PAGE_TOKENS + 2 * slots
++            if config.kv_pages is not None:
++                pages = config.kv_pages
++            bytes_per_page = page_bytes(weights.config)
++            total_memory = virtual_device_memory(device, group, tuning_replica=config.tuning_replica)
++            pool = ContinuationPool.allocate(weights.config, state_rows + 1, pages, device,
++                storage=core_storage, maximum_pages=total_memory // bytes_per_page,
++                maximum_rows=total_memory // layout.row_bytes,
++                backed_slots=min(state_rows + 1, 1 + execution_rows + slots), dspark=config.dspark)
++            steering = weights.steering is not None
++            requests = DeviceRequestState.allocate(device, vocab_size=129280, capacity=slots, steering=steering)
++            inputs = BatchInputs.allocate(config.prefill_chunk_size, blocks, device, capacity=slots)
++            admission = AdmissionBuffers.allocate(device, vocab_size=129280, capacity=slots, steering=steering)
++            commands = StateCommands.allocate(device, capacity=slots)
++            completion = CompletionOutputs.allocate((2, slots, VECTOR_TOKENS_FIELD + config.completion_token_capacity),
++                                                    device=device, generation_logprobs=not tp3.no_generation_logprobs)
++            verification_samples = max(
++                slots * max(config.speculative_widths)
++                if config.packed_verification else config.decode_tokens,
++                max((batch * width for batch, width in config.copy_verify_shapes), default=0),
++            )
++            if progress is not None and any(getattr(tp3, name) for name in VRAM_RECLAIM):
++                progress("TP3 VRAM reclaim (PCIe channels): " + ", ".join(
++                    f"{name}={value}" for name, value in vram_reclaim_report(config, verification_samples).items()))
++            collective, prefill_collective, vocabulary_collective, result_collective, draft_vocabulary_collective = _collective_runtimes(
++                config, group, device, coordinator=coordinator, core_storage=core_storage,
++                verification_samples=verification_samples, load_engram_full=load_engram_full)
++            kv_collective = _kv_gather_runtime(
++                config, group, device, coordinator=coordinator, core_storage=core_storage)
++            context_collective = _context_gather_runtime(
++                config, group, device, coordinator=coordinator, core_storage=core_storage,
++                collective=collective)
++            sampling_collective = logprob_collective = None
++            wide_sampling_collectives = {}
++            if config.vocabulary_parallel_sampling and shard.world_size > 1:
++                sampling_collective = (collective if coordinator.spans_hosts else create_all_gather_runtime(
++                    group, device, max_rows=verification_samples, columns=64 * shard.world_size,
++                    ipc=core_storage.peer_storage))
++                for words, max_rows in _wide_sampling_collective_specs(config.copy_verify_shapes):
++                    wide_sampling_collectives[words] = (collective if coordinator.spans_hosts else create_all_gather_runtime(
++                        group, device, max_rows=max_rows, columns=2 * words * shard.world_size,
++                        ipc=core_storage.peer_storage))
++                logprob_collective = (None if tp3.no_generation_logprobs
++                    else collective if coordinator.spans_hosts else create_all_gather_runtime(
++                    group, device, max_rows=verification_samples, columns=512 * shard.world_size,
++                    ipc=core_storage.peer_storage))
++            tables = replace(tables, readiness_runtime=None if tp3.engram_no_readiness_barrier else collective,
++                             share_token_map=tp3.share_engram_token_map)
++            identity = hashlib.sha256(json.dumps({"config": json.loads((metadata_path / "config.json").read_text()),
++                "headers": [s.header_sha256 for s in manifest.shards], "world_size": shard.world_size,
++                "contract": "deepseek41.graph-inputs.v1"}, sort_keys=True).encode()).hexdigest()
++            preparation_identity = identity
++            if weights.steering is not None and not tp3.steering_plain_identity:
++                preparation_identity = hashlib.sha256(
++                    bytes.fromhex(identity) + weights.steering.sha256
++                ).hexdigest()
++            session = RecordedPreparationSession(
++                compile_workers=config.compile_workers, autotune_effort=config.autotune_effort,
++                tuning_replica=config.tuning_replica, compile_headroom_bytes=config.compile_headroom_bytes,
++                native_dense_activations=config.native_dense_activations, lock_gpu_clocks=config.lock_gpu_clocks,
++                device=device, checkpoint=preparation_identity,
++                workload_schema="deepseek41-text", numerical_policy="default", coordinator=coordinator,
++                headroom_bytes=config.headroom_bytes, benchmark_storage=core_storage)
++            session.__enter__()
++            session.register_benchmark_resource("continuations", pool, restore=pool.clear_for_preparation)
++            arena = ScratchArena(device, overlap=config.stream_overlap)
++            session.register_scratch(arena)
++            examples = {}
++            candidate_tokens = config.prefill_chunk_size
++            if (weights.config.decoder_start is not None
++                    and weights.config.text["candidate_source_layer_id"] >= weights.config.decoder_start):
++                candidate_tokens = min(candidate_tokens, 128)
++            prefill_engram_chunk_rows = 0 if load_engram_full else tp3.engram_chunk_rows
++            scratch_options = dict(engram_chunk_rows=tp3.engram_chunk_rows, share_engram_residual=tp3.share_engram_residual)
++            prefill_scratch_options = dict(engram_chunk_rows=prefill_engram_chunk_rows,
++                                           share_engram_residual=tp3.share_engram_residual,
++                                           engram_full_projection=load_engram_full)
++            scratch_pool = core_storage.scratch_pool()
++            scratch_pool_b = core_storage.scratch_pool() if not config.joint_tuning else None
++            if scratch_pool_b is not None:
++                prefill_storage = Scratch.allocate(config.prefill_chunk_size, 1, shard.world_size, device,
++                    candidate_tokens=candidate_tokens, split_pools=(scratch_pool, scratch_pool_b),
++                    **prefill_scratch_options)
++            else:
++                with scratch_pool:
++                    prefill_storage = Scratch.allocate(config.prefill_chunk_size, 1, shard.world_size, device,
++                        candidate_tokens=candidate_tokens, **prefill_scratch_options)
++                if not config.joint_tuning:
++                    scratch_pool.release_backing()
++            scored_scratch_pool = core_storage.scratch_pool() if config.prompt_logprobs else None
++            scored_scratch_pool_b = (core_storage.scratch_pool()
++                if scored_scratch_pool is not None and not config.joint_tuning else None)
++            if scored_scratch_pool is not None:
++                if scored_scratch_pool_b is not None:
++                    scored_storage = Scratch.allocate(config.prefill_chunk_size, 1, shard.world_size, device,
++                        candidate_tokens=config.prefill_chunk_size,
++                        split_pools=(scored_scratch_pool, scored_scratch_pool_b), **scratch_options)
++                else:
++                    with scored_scratch_pool:
++                        scored_storage = Scratch.allocate(config.prefill_chunk_size, 1, shard.world_size, device,
++                            candidate_tokens=config.prefill_chunk_size, **scratch_options)
++                    if not config.joint_tuning:
++                        scored_scratch_pool.release_backing()
++            else:
++                scored_storage = None
++            decoder_storage = Scratch.allocate(config.decode_tokens, verification_samples, shard.world_size, device,
++                **scratch_options)
++            vision_state = vision_inputs = vision_prefill = vision_storage = feature_pool = None
++            if weights.vision is not None:
++                vision_inputs = VisionInputs.allocate(device, patches=max(PATCH_CAPACITIES))
++                vision_prefill = PrefillVisionInputs.allocate(config.prefill_chunk_size, device)
++                arena_shape = (config.image_concurrency, 4096, weights.vision["image_start"].numel())
++                if tp3.vision_arena_host:
++                    feature_arena = core_storage.host_allocate("vision_feature_arena", arena_shape,
++                                                               torch.bfloat16).device_view
++                else:
++                    feature_pool = core_storage.scratch_pool()
++                    with feature_pool:
++                        feature_arena = torch.zeros(arena_shape, dtype=torch.bfloat16, device=device)
++                vision_state = VisionState(weights.vision, inputs, vision_prefill, requests, features=4096,
++                    token_base=129280, sentinel_names=("image_start", "image_start", "image_newline", "image_end"),
++                    feature_type=1, image_slots=config.image_concurrency, arena=feature_arena)
++                vision_storage = {}
++            decoder_factory, draft_factory = _forward_factories(config.mla_compute_mode,
++                vision=vision_state,
++                draft_vocabulary_runtime=draft_vocabulary_collective,
++                kv_runtime=kv_collective, examples=examples, tp3=tp3,
++                row_shard_prefill=config.row_shard_prefill,
++                row_shard_attention=config.row_shard_attention)
++            buffers = dict(inputs.buffers(), **tables.buffers(), **commands.buffers(), **{
++                name: getattr(admission, name) for name in admission.__dataclass_fields__},
++                state_pool=pool.backing, memory_capacity=pool.memory_capacity,
++                sampling_grammar_mask=requests.grammar_mask, frame_index=frame,
++                submission_sequence=sequence, **completion.buffers())
++            lookahead_inputs = (
++                LookaheadInputs.allocate(config.prefill_chunk_size, config.request_capacity, device)
++                if tables.prefetch_mailboxes else None
++            )
++            if lookahead_inputs is not None:
++                buffers.update(lookahead_inputs.buffers())
++            if vision_state is not None:
++                buffers.update(vision_inputs.buffers(), **vision_prefill.buffers())
++            if context_collective is not None:
++                context_factory = partial(context_factory, runtime=context_collective, coordinator=coordinator)
++            scored_context_factory = (
++                partial(PreparedContext, runtime=context_collective, coordinator=coordinator)
++                if context_collective is not None else PreparedContext
++            )
++            forwards, signatures, metadata, scratch = {}, {}, {}, {}
++            speculation = None
++            if config.dspark:
++                from hyperflare_recipes.components.dspark import DSparkForwards, SpeculativePreparation
++
++                if tp3.markov_tile_rows is not None and not config.vocabulary_parallel_sampling:
++                    raise ValueError("tp3.markov_tile_rows needs --vocabulary-parallel-sampling")
++                if tp3.markov_stage_rows and not config.vocabulary_parallel_sampling:
++                    raise ValueError("tp3.markov_stage_rows needs --vocabulary-parallel-sampling")
++                speculation = SpeculativePreparation(weights, tables, pool, requests, inputs, decoder_storage,
++                    draft_tokens=config.draft_tokens, copy_draft_tokens=config.max_copy_drafts,
++                    completion=completion, frame=frame, sequence=sequence,
++                    session=session, workspace=arena,
++                    runtime=collective, vocabulary_runtime=vocabulary_collective,
++                    markov_runtime=None, coordinator=coordinator, result_runtime=result_collective,
++                    block_proposal_broadcast=True,
++                    vocabulary_parallel_sampling=config.vocabulary_parallel_sampling,
++                    sampling_runtime=sampling_collective,
++                    verification_sampling_runtimes=wide_sampling_collectives,
++                    logprob_runtime=logprob_collective,
++                    share_vocabulary_columns=tp3.share_vocab_columns,
++                    stage_markov_rows=tp3.markov_stage_rows,
++                    logprob_single_exchange=tp3.logprob_single_exchange,
++                    markov_tile_rows=tp3.markov_tile_rows,
++                    forwards=DSparkForwards(decoder_factory, DraftScratch, context_factory,
++                        draft_factory, PreparedMarkov))
++
++        scoring = PromptScoring.allocate(config, device, buffers, frame=frame, group=group,
++            ipc=core_storage.peer_storage, runtime=collective, coordinator=coordinator)
++        del manifest
++        from ignition.preparation import runtime_core_pb2 as _pb2
++
++        modes = serving_modes(config.dspark, config.mtp_only)
++        has_terminal_prefill = hasattr(_pb2, "TERMINAL_PREFILL") and weights.config.decoder_start is not None
++        if has_terminal_prefill:
++            terminal_split = (
++                set(encoder_capacities(tp3.prefill_skip_suffix, config.prefill_capacities, chunk=config.prefill_chunk_size))
++                if tp3.prefill_skip_suffix
++                else {capacity for capacity in config.prefill_capacities if capacity > 128}
++            )
++        else:
++            terminal_split = set()
++        world = len(config.devices)
++        count = (len(modes) * (prefill_graph_count(config.prefill_capacities, scoring)
++                               + len(terminal_split)
++                               + 4 * len(config.batch_capacities))
++                 + len(config.speculative_shapes) + len(config.packed_speculative_shapes)
++                 + len(config.copy_verify_shapes)
++                 + (len(config.batch_capacities) if False in modes else 0))
++        count += len(PATCH_CAPACITIES) if vision_state is not None else 0
++        count += len(modes) * (
++            sum(len(split_variants(tp3, mode="prefill", capacity=capacity, scoring=None, world=world, graph="prefill")) - 1
++                for capacity in config.prefill_capacities)
++            + sum(len(split_variants(tp3, mode="prefill", capacity=capacity, scoring=None, world=world,
++                                     graph="terminal_prefill")) - 1 for capacity in terminal_split)
++        )
++        catalog_bytes = {}
++        catalog_previous = torch.cuda.memory_allocated(device)
++        with phase(progress, "Construct graph catalog", total=count) as stage:
++            def add(name, forward, kind, rows, tokens, fields, *, enabled=None, packed_tokens=0, draft_tokens=None,
++                    draft_source=1):
++                nonlocal catalog_previous
++                if kind == "scored_prefill":
++                    forward = PreparedScoredPrefill(forward, requests, inputs)
++                    fields = (*fields, "prompt_target_tokens")
++                forwards[name] = forward
++                source_kwargs = {"draft_source": draft_source} if draft_source != 1 else {}
++                signatures[name] = GraphSignature(kind, rows, tokens, tuple(fields), speculation_enabled=enabled,
++                                                  packed_token_capacity=packed_tokens, draft_tokens=draft_tokens,
++                    confidence_width=draft_tokens if "speculative_prefix_limits" in fields else 0,
++                    **source_kwargs)
++                allocated = torch.cuda.memory_allocated(device)
++                catalog_bytes[kind] = catalog_bytes.get(kind, 0) + allocated - catalog_previous
++                catalog_previous = allocated
++                stage.update(advance=1)
++
++            forward_inputs = (*inputs.buffers(), "sampling_grammar_mask")
++            for enabled in modes:
++                suffix = "-no-mtp" if config.dspark and not enabled else ""
++                mode_weights = weights if enabled else replace(weights, draft=None)
++                for kind, mode, capacities in prefill_modes(
++                        config.prefill_capacities, () if enabled else config.batch_capacities, scoring):
++                    for capacity in capacities:
++                        prefill_variants = (
++                            (("prefill", True, False), ("terminal_prefill", False, True))
++                            if kind == "prefill" and capacity in terminal_split
++                            else ((kind, False, True),)
++                        )
++                        for graph_kind, encoder_only, sample in prefill_variants:
++                            for variant in split_variants(tp3, mode=mode, capacity=capacity,
++                                    scoring=scoring if graph_kind == "scored_prefill" else None,
++                                    world=world, graph=graph_kind):
++                                rows = 1 if mode == "prefill" else capacity
++                                name = f"{graph_kind}{capacity}" + (suffix if mode == "prefill" else "")
++                                if variant:
++                                    name = context_variant_name(name, tp3.index_row_split_min_context)
++                                metadata[name] = Metadata.allocate(capacity, rows, blocks, device)
++                                storage = prefill_storage if mode == "prefill" else decoder_storage
++                                if graph_kind == "scored_prefill":
++                                    storage = scored_storage
++                                scratch[name] = storage.rows(capacity, rows)
++                                use_prefill_rt = mode == "prefill" and capacity >= 512
++                                prefill_tail = collective if prefill_collective is not collective and use_prefill_rt else None
++                                decoder = decoder_factory(mode_weights, tables, scratch[name], metadata[name], pool,
++                                    mode=mode,
++                                    scoring=scoring if graph_kind == "scored_prefill" else None,
++                                    runtime=prefill_collective if use_prefill_rt else collective,
++                                    suffix_runtime=collective if use_prefill_rt else None,
++                                    tail_runtime=prefill_tail,
++                                    vocabulary_runtime=vocabulary_collective,
++                                    coordinator=coordinator, session=session, name=name, workspace=arena,
++                                    encoder_only=encoder_only, index_split_variant=variant,
++                                    lookahead_inputs=lookahead_inputs if graph_kind == "prefill" else None)
++                                batch = PreparedBatch(inputs, requests, metadata[name], mode=mode, shard=shard, pool=pool,
++                                    input_vocabulary=INPUT_VOCABULARY if vision_state is not None else None,
++                                    validate_prefill=vision_state.validate_prefill if vision_state is not None and mode == "prefill" else None,
++                                    )
++                                forward = PreparedGeneration(decoder, batch, completion, frame, sequence, runtime=collective,
++                                    coordinator=coordinator, session=session, name=name + ".generation", workspace=arena,
++                                    context_factory=scored_context_factory if graph_kind == "scored_prefill" else context_factory,
++                                    sample=sample)
++                                fields = (*forward_inputs, "vision_token_indices", "vision_feature_slot") if mode == "prefill" and vision_state is not None else forward_inputs
++                                if graph_kind == "prefill" and lookahead_inputs is not None:
++                                    fields = (*fields, "lookahead_token_ids", "lookahead_query_lengths")
++                                add(name, forward, graph_kind, rows, capacity if mode == "prefill" else 1, fields, enabled=enabled)
++            confidence = _prepare_speculation_catalog(config, speculation, add=add, buffers=buffers,
++                forward_inputs=forward_inputs,
++                host_allocate=core_storage.host_allocate, device=device)
++            if vision_state is not None:
++                stage_vision = tp3.vision_stage
++                if stage_vision and not vision_host_parked(weights.vision, core_storage.host_regions):
++                    if progress is not None:
++                        progress("tp3.vision_stage ignored: the vision tower is not host-parked; using it resident")
++                    stage_vision = False
++                staged_bytes = None
++                largest = max(PATCH_CAPACITIES)
++                vision_storage[largest] = VisionScratch.allocate(largest, device, hidden=5120)
++                for capacity in reversed(PATCH_CAPACITIES):
++                    name = f"vision{capacity}"
++                    vision_storage[capacity] = vision_storage[largest].rows(capacity)
++                    encoder = PreparedVision(weights.vision, vision_storage[capacity], vision_inputs,
++                        session=session, workspace=arena, name=name, stage_weights=stage_vision,
++                        kernel_copy=tp3.vision_stage_copy == "kernel", examples=examples)
++                    staged_bytes = encoder.staging_bytes
++                    add(name, PreparedVisionGeneration(encoder, vision_state, completion, frame, sequence),
++                        "vision", 1, capacity, (*vision_inputs.buffers(), "vision_feature_slot"))
++                if staged_bytes is not None and progress is not None:
++                    block, resident, aligner = staged_bytes
++                    progress(f"vision weight staging ({tp3.vision_stage_copy}, main stream, forward-local copies): "
++                             f"{(32 * block + resident + aligner) >> 20} MiB copied per image ({block >> 20} MiB per "
++                             f"block, {resident >> 20} MiB patch embedding + final norm, {aligner >> 20} MiB aligner)")
++            row_inputs = ("request_state_rows", "row_slot_ids", "row_generations", "live_rows")
++            for enabled in modes:
++                suffix = "-no-mtp" if config.dspark and not enabled else ""
++                mode_weights = weights if enabled else replace(weights, draft=None)
++                for capacity in config.batch_capacities:
++                    name = f"resume{capacity}" + suffix
++                    forward = PreparedResume(mode_weights, requests, pool, inputs, completion, frame, sequence,
++                        rows=capacity, runtime=collective, vocabulary_runtime=vocabulary_collective,
++                        coordinator=coordinator, session=session, name=name, logits_dtype=torch.float32,
++                        workspace=arena)
++                    add(name, forward, "resume", capacity, 1, (*row_inputs, "sampling_grammar_mask"), enabled=enabled)
++                    for mode in ("init", "restore", "snapshot"):
++                        name = f"{mode}{capacity}" + suffix
++                        forward = PreparedMaintenance(mode, requests, pool, commands, inputs, completion, frame, sequence,
++                            runtime=collective, coordinator=coordinator, session=session, name=name,
++                            capacity=capacity, admission_buffers=admission, draft_state=enabled)
++                        fields = row_inputs if mode == "snapshot" else ("request_state_rows", *admission.__dataclass_fields__)
++                        add(name, forward, mode, capacity, 1, (*fields, "page_tables", *commands.buffers()), enabled=enabled)
++        transient.close()
++        check_brrr_decisions(group)
++        from hyperflare_recipes.recipes.deepseek41.brrr import draft_engine as brrr_draft_engine, engine as brrr_engine, placement_line
++        if brrr_engine() is not None:
++            print(placement_line(brrr_engine()), flush=True)
++        if brrr_draft_engine() is not None:
++            print(placement_line(brrr_draft_engine()), flush=True)
++        release_unused()
++        torch.cuda.empty_cache()
++        if progress is not None:
++            progress(f"before tuning: {torch.cuda.memory_allocated(device) >> 20} MiB allocated, "
++                     f"{torch.cuda.memory_reserved(device) >> 20} MiB reserved, "
++                     f"{torch.cuda.mem_get_info(device)[0] >> 20} MiB free")
++            progress(f"Graph operand allocation by operation: {catalog_bytes}")
++            shared = declaration_summary(examples)
++            progress(f"Shared declaration examples: {shared['roles']} roles, {shared['allocated'] >> 20} MiB allocated, "
++                     f"{shared['largest'] >> 20} MiB largest per role, {shared['superseded'] >> 20} MiB superseded"
++                     + (f" (grown: {', '.join(f'{role} {size >> 20} MiB' for role, size in sorted(shared['grown'].items()))})"
++                        if shared["grown"] else ""))
++        def materialize():
++            if feature_pool is not None:
++                feature_pool.materialize()
++            if scratch_pool.pool is not None:
++                scratch_pool.materialize()
++            if scratch_pool_b is not None and scratch_pool_b.pool is not None:
++                scratch_pool_b.materialize()
++            if scored_scratch_pool is not None and scored_scratch_pool.pool is not None:
++                scored_scratch_pool.materialize()
++            if scored_scratch_pool_b is not None and scored_scratch_pool_b.pool is not None:
++                scored_scratch_pool_b.materialize()
++            pool.clear_for_preparation()
++
++        can_contextual = _can_race_contextual_plans(config, signatures, device)
++        if feature_pool is not None:
++            feature_pool.release_backing()
++        if can_contextual:
++            for _sp in (scratch_pool, scratch_pool_b, scored_scratch_pool, scored_scratch_pool_b):
++                if _sp is not None and _sp.pool is not None:
++                    _sp.materialize()
          contextual = None
 -        if _can_race_contextual_plans(config, signatures, device):
 +        capture_collectives = (collective, prefill_collective) if prefill_collective is not collective else collective
@@ -22125,7 +22520,7 @@ index da93da3..2faf166 100644
          if contextual is not None and progress is not None:
              from .contextual_selection import contextual_summary
  
-@@ -588,7 +1056,18 @@ def prepare_rank(snapshot, config, *, rank, group, progress=None, core_storage=N
+@@ -588,7 +1090,18 @@ def prepare_rank(snapshot, config, *, rank, group, progress=None, core_storage=N
                  progress.console.print(summary, markup=False)
              else:
                  progress(summary)
@@ -22145,7 +22540,7 @@ index da93da3..2faf166 100644
          if speculation is not None:
              speculation.release_examples()
          metadata.clear()
-@@ -598,46 +1077,92 @@ def prepare_rank(snapshot, config, *, rank, group, progress=None, core_storage=N
+@@ -598,46 +1111,115 @@ def prepare_rank(snapshot, config, *, rank, group, progress=None, core_storage=N
          prefill_storage = decoder_storage = scored_storage = storage = decoder = batch = None
          arena.release_preparation()
          release_unused()
@@ -22170,12 +22565,37 @@ index da93da3..2faf166 100644
 +            for graph in graphs.values():
 +                if hasattr(graph, "raw_cuda_graph") and graph.raw_cuda_graph():
 +                    graph._flare_instantiation_flags = 9
++    except BaseException as exc:
++        primary_exc = exc
++        raise
      finally:
-         if feature_pool is not None:
-             feature_pool.materialize()
-+        for _sp in (scratch_pool, scratch_pool_b, scored_scratch_pool, scored_scratch_pool_b):
-+            if _sp is not None and _sp.pool is not None:
-+                _sp.materialize()
+-        if feature_pool is not None:
+-            feature_pool.materialize()
++        cleanup_error: Exception | None = None
++        try:
++            transient.close()
++        except Exception as cleanup_exc:
++            if primary_exc is not None:
++                primary_exc.add_note(f"transient pool cleanup failed: {cleanup_exc!r}")
++            else:
++                cleanup_error = cleanup_exc
++        try:
++            _materialize_unbacked_pools(
++                (feature_pool, scratch_pool, scratch_pool_b, scored_scratch_pool, scored_scratch_pool_b),
++                primary_exc=primary_exc,
++            )
++        except Exception as mat_exc:
++            if cleanup_error is None:
++                cleanup_error = mat_exc
++            else:
++                cleanup_error.add_note(f"ScratchPool materialize cleanup failed: {mat_exc!r}")
++        if primary_exc is not None and session is not None:
++            try:
++                session.__exit__(type(primary_exc), primary_exc, primary_exc.__traceback__)
++            except Exception as cleanup_exc:
++                primary_exc.add_note(f"session cleanup failed: {cleanup_exc!r}")
++        if primary_exc is None and cleanup_error is not None:
++            raise cleanup_error
      session.freeze()
      pool.clear_for_preparation()
      torch.cuda.synchronize(device)
@@ -22245,7 +22665,7 @@ index da93da3..2faf166 100644
          "continuation_bytes": pool.backing.nbytes, "state_rows": state_rows,
          "preparation_state_rows": int(pool.memory_capacity[0].item()),
          "preparation_state_bytes": int(pool.memory_capacity[0].item()) * layout.row_bytes,
-@@ -647,19 +1172,26 @@ def prepare_rank(snapshot, config, *, rank, group, progress=None, core_storage=N
+@@ -647,19 +1229,26 @@ def prepare_rank(snapshot, config, *, rank, group, progress=None, core_storage=N
          "indexer_query_rows": INDEXER_QUERY_ROWS,
          "free_device_bytes": free, "total_device_bytes": total, "headroom_bytes": config.headroom_bytes,
          "allocated_bytes": torch.cuda.memory_allocated(device), "reserved_bytes": torch.cuda.memory_reserved(device),
@@ -22276,7 +22696,7 @@ index da93da3..2faf166 100644
      if vision_state is not None:
          disposable.append(vision_state.arena)
      for forward in forwards.values():
-@@ -667,7 +1199,12 @@ def prepare_rank(snapshot, config, *, rank, group, progress=None, core_storage=N
+@@ -667,7 +1256,12 @@ def prepare_rank(snapshot, config, *, rank, group, progress=None, core_storage=N
              forward = forward.forward
          if hasattr(forward, "completion") and hasattr(forward.completion, "scratch_tensors"):
              disposable.append(forward.completion.scratch_tensors)
@@ -22290,7 +22710,7 @@ index da93da3..2faf166 100644
          max_active=config.max_active, session=session, server_config=server_config, memory_report=memory,
          export_zero_ranges=(*(() if scoring is None else scoring.zero_ranges()),
                             *storage_ranges(disposable), *completion.zero_ranges()),
-@@ -676,10 +1213,14 @@ def prepare_rank(snapshot, config, *, rank, group, progress=None, core_storage=N
+@@ -676,10 +1270,14 @@ def prepare_rank(snapshot, config, *, rank, group, progress=None, core_storage=N
          core_data=tables if rank == 0 else None,
          resources=(scoring, weights, tables, pool, requests, inputs, admission, commands, forwards,
              compiled, stream, graph_pool, session,
@@ -23261,7 +23681,7 @@ index 4277d19..67df28f 100644
 -        self.selection = self.output = self.observations = self.target_decoder = None
 +        self.selection = self.output = self.observations = self.target_decoder = self.token_scale = None
 diff --git a/hyperflare_recipes/recipes/deepseek41/decoder.py b/hyperflare_recipes/recipes/deepseek41/decoder.py
-index 28bebf2..0e18cac 100644
+index 28bebf2..c1d43c3 100644
 --- a/hyperflare_recipes/recipes/deepseek41/decoder.py
 +++ b/hyperflare_recipes/recipes/deepseek41/decoder.py
 @@ -4,34 +4,121 @@
@@ -24155,7 +24575,7 @@ index 28bebf2..0e18cac 100644
                   defer_mlp_b=False, defer_engram_reduce=False, pipelined_attn=None,
 -                 row_shard_dma=False, shard_rows=None):
 +                 row_shard_dma=False, shard_rows=None, replicated_attention=None,
-+                 runtime_weights=False, reserve_sms=0,
++                 runtime_weights=False, reserve_sms=None,
 +                 kv_runtime=None, engram_min_gather_chunks=1, incoming_post=None,
 +                 tp3=None, probe=None, index_split=None, steering=None, tail_runtime=None):
 +        tp3 = TP3Config() if tp3 is None else tp3
@@ -26643,7 +27063,7 @@ index 28bebf2..0e18cac 100644
 +                else:
 +                    layer_rep_attn = weights.replicated_attention.get(index)
 +            layer_reserve_sms = (
-+                (tp3.moe_reserve_sms or 0)
++                tp3.moe_reserve_sms
 +                if (layer_row_shard_dma and decoder_start is not None and index < decoder_start)
 +                else 0
 +            )
@@ -27381,7 +27801,7 @@ index ee4ef36..86e6f09 100644
 +            logits = full.index_copy(1, self.draft_columns, logits)
 +        return logits, None, features
 diff --git a/hyperflare_recipes/recipes/deepseek41/engram.py b/hyperflare_recipes/recipes/deepseek41/engram.py
-index 40a8857..d1de9f6 100644
+index 40a8857..d4b7b53 100644
 --- a/hyperflare_recipes/recipes/deepseek41/engram.py
 +++ b/hyperflare_recipes/recipes/deepseek41/engram.py
 @@ -2,26 +2,68 @@
@@ -27662,7 +28082,7 @@ index 40a8857..d1de9f6 100644
                      table.update(weights=planes["weights"], scales=planes["scales"])
                  else:
                      shards.append(planes)
-@@ -144,28 +270,462 @@ class Tables:
+@@ -144,28 +270,464 @@ class Tables:
                      compressed_vocabulary=self.geometry.compressed_vocab_size, tables=tables)
  
  
@@ -27970,6 +28390,7 @@ index 40a8857..d1de9f6 100644
 +
 +        def _build_prepared_ops(op_prefix):
 +            history = torch.zeros((metadata.starts.numel(), 3), dtype=torch.int64, device=device)
++            shared_token_map = tables.device_token_map if getattr(tables, "share_token_map", False) else None
 +            ops = []
 +            mbs = []
 +            for ordinal, (layer, inputs) in enumerate(tables.inputs.items()):
@@ -27981,7 +28402,8 @@ index 40a8857..d1de9f6 100644
 +                ops.append(PreparedEngramRequests(inputs, metadata.token_ids, metadata.query_start_loc,
 +                    history, metadata.live_counts, tables.mailboxes[layer].device_view, tables.sequence,
 +                    layer=layer, token_map=tables.token_map, geometry=tables.geometry, session=session,
-+                    name=f"{op_prefix}.{layer}", row_mapping=row_mapping, **extra).functional())
++                    name=f"{op_prefix}.{layer}", row_mapping=row_mapping,
++                    shared_token_map=shared_token_map, **extra).functional())
 +                mailbox = tables.prefetch_mailboxes.get(layer)
 +                mbs.append(None if mailbox is None else mailbox.device_view)
 +            return tuple(ops), tuple(mbs)
@@ -28091,7 +28513,7 @@ index 40a8857..d1de9f6 100644
 +            ).clamp(0, self.tokens)
 +            la_ends = la_lengths.cumsum(0).clamp(max=self.tokens).to(torch.int32)
 +            la_qsl = torch.cat((torch.zeros(1, dtype=torch.int32, device=m.starts.device), la_ends))
-+            la_live_seqs = (la_lengths > 0).sum().reshape(1).to(torch.int32)
++            la_live_seqs = torch.where(la_ends[-1:] > 0, rows, 0).to(torch.int32)
 +            la_live_counts = torch.cat((la_ends[-1:], la_live_seqs))
 +            la_live_rows = la_ends[-1:].to(torch.int64) * self.staged_heads
 +            relative = m.lengths[:, None].long() + columns - 3
@@ -28140,7 +28562,7 @@ index 40a8857..d1de9f6 100644
          return raw_history
  
      def commit(self, counts, raw_history, metadata):
-@@ -189,118 +749,558 @@ class EngramScratch:
+@@ -189,118 +751,558 @@ class EngramScratch:
      projected: torch.Tensor
  
      @classmethod
@@ -28755,7 +29177,7 @@ index 40a8857..d1de9f6 100644
              full = torch.index_select(full, 0, self.row_shard_indices)
          return self.projection(full)
  
-@@ -317,13 +1317,195 @@ class PreparedEngram:
+@@ -317,13 +1319,195 @@ class PreparedEngram:
              eps=self.eps, plan=self.mix_plan, out=output.view(source.shape[0], -1), token_mask=mask)
          return output
  
@@ -46299,7 +46721,7 @@ index 0000000..5f969c4
 +            _probe_record(value, state["ring"], state["prefill"], state["prefill_rows"], state["counter"],
 +                          layer, stage, mode == "decode")
 diff --git a/hyperflare_recipes/recipes/deepseek41/recipe.py b/hyperflare_recipes/recipes/deepseek41/recipe.py
-index eec76b2..e1fd82b 100644
+index eec76b2..325ec22 100644
 --- a/hyperflare_recipes/recipes/deepseek41/recipe.py
 +++ b/hyperflare_recipes/recipes/deepseek41/recipe.py
 @@ -4,9 +4,12 @@
@@ -46347,25 +46769,36 @@ index eec76b2..e1fd82b 100644
      return prepare_group(snapshot, config, prepare_rank, progress=progress, core_storage=core_storage,
                           ranks=ranks, checkpoint=plan.checkpoint)
  
-@@ -48,6 +57,32 @@ def usage(prepared):
+@@ -48,6 +57,43 @@ def usage(prepared):
      return tuple(RankUsage(rank["pages"], rank["free_device_bytes"]) for rank in prepared.memory_report["ranks"])
  
  
++# Replicated BF16 vision tower + aligner weights (32 ViT blocks + patch_embed + norm + aligner, excl. 30 KiB sentinels).
++VISION_TOWER_BYTES = 970_506_240
++# Replicated BF16 VisionState.arena at default max_images=4 (4 * 4096 * 5120 * 2 = 160 MiB/rank).
++VISION_ARENA_BYTES = 4 * 4096 * 5120 * 2
++
++
 +def _parked_bytes(world: int, tp3: TP3Config | None = None) -> int:
-+    """Host-offloaded bytes per rank (parked routed experts + host-resident embedding/Markov tables)."""
-+    tp3 = TP3Config.from_environment() if tp3 is None else tp3
++    """Host-offloaded bytes per rank (parked routed experts + host-resident embedding/Markov/vision tables)."""
++    settings = TP3Config.parked_settings_from_environment() if tp3 is None else tp3
 +    total = 0
-+    if tp3.host_expert_layers:
++    parked_layers = tuple(layer for layer in settings.host_expert_layers if 0 <= layer < 40)
++    if parked_layers:
 +        local = -(-2304 // world)
 +        per_expert = 2 * local * 5120 // 2 + 5120 * local // 2
 +        if os.environ.get("FLARE_DS41_EXL3", "") not in ("", "0"):
 +            per_expert = 3 * 5120 * local * 3 // 8
-+        cold = 384 - min(tp3.hot_experts, 384)
-+        total += len(tp3.host_expert_layers) * cold * per_expert
-+    if tp3.embed_host:
++        cold = 384 - min(settings.hot_experts, 384)
++        total += len(parked_layers) * cold * per_expert
++    if settings.embed_host:
 +        total += 129_280 * 5120 * 2
-+    if tp3.markov_embed_host:
++    if settings.markov_embed_host:
 +        total += 129_280 * 256 * 2
++    if settings.vision_host or settings.vision_stage:
++        total += VISION_TOWER_BYTES
++    if settings.vision_arena_host:
++        total += VISION_ARENA_BYTES
 +    return total
 +
 +
@@ -46380,7 +46813,7 @@ index eec76b2..e1fd82b 100644
  RECIPE = Recipe(
      name="deepseek41", served_model_name="DeepSeek-V4.1-Flash", prepare=prepare, usage=usage,
      mla_compute_modes=("auto", "bf16"), mla_compute_mode="bf16", expert_scale_compression="csf",
-@@ -67,8 +102,10 @@ RECIPE = Recipe(
+@@ -67,8 +113,10 @@ RECIPE = Recipe(
      max_draft_tokens=7, max_images=4, image_bytes=32 << 20,
      # Single-row decode runs the shared expert on an auxiliary stream.
      stream_overlap=True,
@@ -46577,10 +47010,10 @@ index 0000000..b824bd1
 +    return torch.where(token_scale == 0.0, output, steered)
 diff --git a/hyperflare_recipes/recipes/deepseek41/tp3_config.py b/hyperflare_recipes/recipes/deepseek41/tp3_config.py
 new file mode 100644
-index 0000000..f9c6143
+index 0000000..7fdd67a
 --- /dev/null
 +++ b/hyperflare_recipes/recipes/deepseek41/tp3_config.py
-@@ -0,0 +1,1157 @@
+@@ -0,0 +1,1220 @@
 +# SPDX-License-Identifier: Apache-2.0
 +"""TP3 fork configuration for the DeepSeek V4.1 Flash recipe: one typed, frozen object for every switch.
 +
@@ -46595,6 +47028,7 @@ index 0000000..f9c6143
 +
 +import hashlib
 +import json
++import math
 +import os
 +import re
 +from dataclasses import MISSING, dataclass, field, fields
@@ -46755,8 +47189,19 @@ index 0000000..f9c6143
 +    """``"20-22"`` / ``"20,21"`` / ``"0-3,7"`` -> frozenset of layer indices; empty -> empty set."""
 +    layers = set()
 +    for part in filter(None, (p.strip() for p in spec.split(","))):
-+        a, _, b = part.partition("-")
-+        layers.update(range(int(a), int(b or a) + 1))
++        pieces = part.split("-")
++        if len(pieces) not in (1, 2) or any(not piece.strip() for piece in pieces):
++            raise ValueError(f"invalid layer range {part!r} in {spec!r}")
++        try:
++            start = int(pieces[0].strip())
++            end = int(pieces[-1].strip())
++        except ValueError:
++            raise ValueError(f"invalid layer index in {part!r} ({spec!r})") from None
++        if start < 0 or end < 0:
++            raise ValueError(f"layer indices must be non-negative: {part!r}")
++        if start > end:
++            raise ValueError(f"inverted layer range {part!r}: start {start} > end {end}")
++        layers.update(range(start, end + 1))
 +    return frozenset(layers)
 +
 +
@@ -46844,6 +47289,19 @@ index 0000000..f9c6143
 +
 +def format_copy_verify_shapes(shapes: tuple[tuple[int, int], ...]) -> str:
 +    return ",".join(f"{batch}x{width}" for batch, width in shapes)
++
++
++@dataclass(frozen=True)
++class ParkedSettings:
++    """Lightweight planner-side subset of host-offloading switches read without full config validation."""
++
++    host_expert_layers: frozenset[int]
++    hot_experts: int
++    embed_host: bool
++    markov_embed_host: bool
++    vision_host: bool
++    vision_stage: bool
++    vision_arena_host: bool
 +
 +
 +@dataclass(frozen=True)
@@ -47198,8 +47656,8 @@ index 0000000..f9c6143
 +    Set FLARE_DS41_ZERO_REP_ATTENTION=0 to retain full replicated MXFP8 copies."""
 +    moe_reserve_sms: int | None = None
 +    """Optional SM reservation passed to b12x ExecutionCapacity.reserve_sms on overlapped DMA encoder MoE layers (0..19)
-+    when b12x exposes the field; non-DMA decoder layers (20..39) always pass 0. Unset/None = 0.
-+    Environment FLARE_DS41_MOE_RESERVE_SMS."""
++    when b12x exposes the field; non-DMA decoder layers (20..39) always pass 0. Unset/None preserves b12x's default
++    (8 SMs); 0 explicitly disables reservation. Environment FLARE_DS41_MOE_RESERVE_SMS."""
 +    brrr_skip_pad: bool = False
 +    """Kernel routing: 1 = skip routed-expert selection and MoE work for CUDA-graph padding rows (positions < 0).
 +    Define BRRR_SKIP_PAD. Environment FLARE_DS41_BRRR_SKIP_PAD."""
@@ -47348,10 +47806,13 @@ index 0000000..f9c6143
 +            object.__setattr__(self, "vision_host", True)  # staging implies parking (the base parked on either switch)
 +        if self.vision_stage_copy == "kernel" and not self.vision_stage:
 +            raise ValueError("TP3 config: vision_stage_copy=kernel needs vision_stage")
-+        if self.hot_experts and self.host_expert_layers and self.expert_counts_dir is None:
++        if 0 < self.hot_experts < ROUTED_EXPERTS and self.host_expert_layers and self.expert_counts_dir is None:
 +            raise ValueError("TP3 config: hot_experts needs expert_counts_dir (route counts pick the hot set)")
-+        if self.hot_experts and self.host_expert_layers and not self.merged_bank:
++        if 0 < self.hot_experts < ROUTED_EXPERTS and self.host_expert_layers and not self.merged_bank:
 +            raise ValueError("TP3 config: hot_experts needs merged_bank (separate hot + cold banks were not ported)")
++        # global_hot_budget is a documented no-op when no layers are parked, hot_experts == 0, or
++        # hot_experts >= ROUTED_EXPERTS (when 0 < hot_experts < ROUTED_EXPERTS with parked layers, the
++        # checks above already require expert_counts_dir and merged_bank).
 +        if self.embed_rows and not self.embed_host:
 +            raise ValueError("TP3 config: embed_rows needs embed_host (it replaces the host-parked table's lookup)")
 +        if self.brrr_parked_max_rows and not self.brrr_layers:
@@ -47431,10 +47892,14 @@ index 0000000..f9c6143
 +                             f"(got {self.index_row_split_variant_graphs!r})")
 +        if self.index_row_split_check and not self.index_row_split:
 +            raise ValueError("TP3 config: index_row_split_check needs index_row_split")
-+        if self.tp3_graph_gib is not None and not self.tp3_graph_gib > 0:
-+            raise ValueError("TP3 config: tp3_graph_gib must be positive")
++        if self.tp3_graph_gib is not None and (
++                isinstance(self.tp3_graph_gib, bool)
++                or not isinstance(self.tp3_graph_gib, (int, float))
++                or not math.isfinite(self.tp3_graph_gib)
++                or self.tp3_graph_gib <= 0):
++            raise ValueError("TP3 config: tp3_graph_gib must be positive and finite")
 +
-+    # --- environment readers: the shared parsers, used by the full construction and by the two planner-side peeks ---
++    # --- environment readers: the shared parsers, used by the full construction and by the planner-side peeks ---
 +
 +    @staticmethod
 +    def _get(env, name, default=""):
@@ -47446,10 +47911,39 @@ index 0000000..f9c6143
 +        """Planner-side peek at FLARE_DS41_TP3_GRAPH_GIB alone (no validation; the recipe declaration is built at
 +        import time for every ignition command, so this must never raise on an unrelated stale variable)."""
 +        value = cls._get(os.environ if environ is None else environ, "TP3_GRAPH_GIB")
++        if not value:
++            return None
 +        try:
-+            return float(value) if value else None
++            gib = float(value)
 +        except ValueError:
 +            return None
++        return gib if math.isfinite(gib) and gib > 0 else None
++
++    @classmethod
++    def parked_settings_from_environment(cls, environ=None) -> ParkedSettings:
++        """Planner-side peek at host-offloading switches alone (no validation; never raises on unrelated stale vars)."""
++        env = os.environ if environ is None else environ
++        raw_layers = cls._get(env, "HOST_EXPERT_LAYERS")
++        try:
++            layers = frozenset(layer for layer in parse_layers(raw_layers) if 0 <= layer < 40)
++        except ValueError:
++            layers = frozenset()
++        raw_hot = cls._get(env, "HOT_EXPERTS", "0")
++        try:
++            hot = max(0, int(raw_hot))
++        except ValueError:
++            hot = 0
++        vision_stage = cls._get(env, "VISION_STAGE") == "1"
++        vision_host = cls._get(env, "VISION_HOST") == "1" or vision_stage
++        return ParkedSettings(
++            host_expert_layers=layers,
++            hot_experts=hot,
++            embed_host=cls._get(env, "EMBED_HOST") == "1",
++            markov_embed_host=cls._get(env, "MARKOV_EMBED_HOST") == "1",
++            vision_host=vision_host,
++            vision_stage=vision_stage,
++            vision_arena_host=cls._get(env, "VISION_ARENA_HOST") == "1",
++        )
 +
 +    @classmethod
 +    def vocab_parallel_from_environment(cls, environ=None) -> bool:
@@ -47550,6 +48044,8 @@ index 0000000..f9c6143
 +
 +        counts = get("EXPERT_COUNTS_DIR")
 +        ckpt = get("BRRR_CKPT")
++        graph_gib_raw = get("TP3_GRAPH_GIB")
++        graph_gib = float(graph_gib_raw) if graph_gib_raw else None
 +        dense_native = env.get(ENV_PREFIX + "BRRR_DENSE_NATIVE")  # set-but-empty means staged copies (base semantics)
 +        per_chunk = env.get(ENV_PREFIX + "FUSED_ATTN_PER_CHUNK")  # set-but-empty is atoi("") = 0 (kernel semantics)
 +        return cls(
@@ -47575,7 +48071,7 @@ index 0000000..f9c6143
 +            ar_part_rows=integer("AR_PART_ROWS"),
 +            engram_part_rows=integer("ENGRAM_PART_ROWS"),
 +            mhc_pdl=cls.mhc_pdl_from_environment(env),
-+            tp3_graph_gib=cls.graph_gib_from_environment(env),
++            tp3_graph_gib=graph_gib,
 +            tp3_vocab_parallel=cls.vocab_parallel_from_environment(env),
 +            prefill_graphs=parse_capacities(get("PREFILL_GRAPHS")),
 +            prefill_skip_suffix=parse_skip_suffix(get("PREFILL_SKIP_SUFFIX")),
@@ -47690,7 +48186,7 @@ index 0000000..f9c6143
 +    def check_layers(self, layers: int):
 +        """Raise when a layer set names a layer the model (or its mini view) does not have; preparation calls it
 +        with the checkpoint's layer count before loading weights."""
-+        for name in ("brrr_layers", "engram_side_layers"):
++        for name in ("brrr_layers", "engram_side_layers", "host_expert_layers"):
 +            beyond = sorted(layer for layer in getattr(self, name) if layer >= layers)
 +            if beyond:
 +                raise ValueError(f"TP3 config: {name} names layers {format_layers(beyond)} but the model has "
@@ -47739,7 +48235,7 @@ index 0000000..f9c6143
 +                   if getattr(self, item.name) != (item.default_factory() if item.default is MISSING else item.default)]
 +        return "TP3 config: " + (", ".join(changed) if changed else "defaults")
 diff --git a/hyperflare_recipes/recipes/deepseek41/weights.py b/hyperflare_recipes/recipes/deepseek41/weights.py
-index 57470ff..823d341 100644
+index 57470ff..c93f149 100644
 --- a/hyperflare_recipes/recipes/deepseek41/weights.py
 +++ b/hyperflare_recipes/recipes/deepseek41/weights.py
 @@ -4,19 +4,24 @@
@@ -47843,7 +48339,7 @@ index 57470ff..823d341 100644
              loader.load_padded_tensor(markov_name, rows=loader.shard.padded_partition(129280, alignment=64),
                                        temporary=temporary) if vocabulary_parallel_sampling
              else loader.load_tensor(markov_name, temporary=temporary),
-@@ -78,24 +115,57 @@ class ModelWeights:
+@@ -78,24 +115,61 @@ class ModelWeights:
      draft: DSparkWeights | None
      allocated_bytes: int
      vision: dict | None = None
@@ -47883,10 +48379,14 @@ index 57470ff..823d341 100644
 +                vision = {}
 +                with _parking_pool():
 +                    for name in loader._sources:
-+                        if name.startswith(("vision.", "aligner.", "image_")):
++                        if name.startswith(("vision.", "aligner.")):
 +                            tensor = loader.load_tensor(name, temporary=True)
 +                            vision[name] = _park_on_host(host_allocator, name, tensor)
 +                            del tensor
++                # Keep the three tiny 10 KiB sentinel vectors resident instead of allocating 2 MiB HostRegions each.
++                for name in loader._sources:
++                    if name.startswith("image_"):
++                        vision[name] = loader.load_tensor(name, temporary=False)
 +            else:
 +                vision = None
 +            if (park_embedding or park_vision) and torch.device(device).type == "cuda":
@@ -47907,7 +48407,7 @@ index 57470ff..823d341 100644
                      draft = replace(draft, draft_head=nvfp4_draft_head(head))
                  elif draft_head_quantization == "mxfp8":
                      draft = replace(draft, draft_head=mxfp8_draft_head(head))
-@@ -103,35 +173,215 @@ class ModelWeights:
+@@ -103,35 +177,215 @@ class ModelWeights:
                      draft = replace(draft, markov_head=nvfp4_draft_head(draft.markov_head))
                  elif markov_head_quantization == "fp8":
                      draft = replace(draft, markov_head=fp8_markov_head(draft.markov_head))
@@ -48012,8 +48512,8 @@ index 57470ff..823d341 100644
 +        raise ValueError(f"TP3 config: hot_experts={tp3.hot_experts} for layer {layer} needs expert_counts_dir")
 +    path = tp3.expert_counts_dir / f"expert-routes-rank0-layer{layer}.json"
 +    counts = json.loads(path.read_text())["counts"]
-+    if len(counts) != experts:
-+        raise ValueError(f"{path}: expected {experts} expert counts, got {len(counts)}")
++    if not isinstance(counts, list) or len(counts) != experts or not all(type(c) is int and c >= 0 for c in counts):
++        raise ValueError(f"{path}: expected {experts} non-negative integer expert counts")
 +    return counts
 +
 +
@@ -48131,7 +48631,7 @@ index 57470ff..823d341 100644
  
      def _selected_names(self):
          return {name for name in super()._selected_names()
-@@ -140,6 +390,30 @@ class DeepSeekWeightLoader(BlockFP8WeightLoader):
+@@ -140,6 +394,30 @@ class DeepSeekWeightLoader(BlockFP8WeightLoader):
                      or name in ("embed.weight", "norm.weight", "head.weight"))
                  and ".engram.embed." not in name}
  
@@ -48162,7 +48662,7 @@ index 57470ff..823d341 100644
      def load_layer(self, layer, *, draft=False):
          prefix = f"mtp.{layer}" if draft else f"layers.{layer}"
          text, shard = self.config.text, self.shard
-@@ -147,10 +421,17 @@ class DeepSeekWeightLoader(BlockFP8WeightLoader):
+@@ -147,10 +425,17 @@ class DeepSeekWeightLoader(BlockFP8WeightLoader):
          first, last = shard.padded_partition(8)
          heads = first * 8 * 512, last * 8 * 512
          groups = first * 1024, last * 1024
@@ -48181,7 +48681,7 @@ index 57470ff..823d341 100644
              "q_norm": self.load_tensor(attn + ".q_norm.weight"),
              "kv_norm": self.load_tensor(attn + ".kv_norm.weight"),
              "sink": self.load_padded_tensor(attn + ".attn_sink", rows=(first * 8, last * 8)),
-@@ -171,14 +452,79 @@ class DeepSeekWeightLoader(BlockFP8WeightLoader):
+@@ -171,14 +456,83 @@ class DeepSeekWeightLoader(BlockFP8WeightLoader):
              result["index_weights"] = self.load_tensor(attn + ".indexer.weights_proj.weight")
          ffn = prefix + ".ffn"
          interval = shard.partition(text["moe_intermediate_size"], alignment=32)
@@ -48202,24 +48702,28 @@ index 57470ff..823d341 100644
 +        if getattr(self.config, "exl3", False):
 +            # exp/ds41-exl3: stacked EXL3 banks, rank slices of the intermediate axis; parked layers keep their hot
 +            # experts in the VRAM rows of mixed banks (hot first, like the MXFP4 merged bank).
-+            from .exl3.experts import layer_hot_count, load_exl3_experts
++            from .exl3.experts import hot_layers as exl3_hot_layers, layer_hot_count, load_exl3_experts
 +            order = list(range(count))
 +            mixed = None
 +            if parked:
-+                storage = getattr(self._host_allocator, "__self__", None)
-+                if storage is None or not hasattr(storage, "mixed_allocate"):
-+                    raise ValueError("EXL3 parking needs CoreStorage.host_allocate as the host allocator")
++                pinned_exl3 = exl3_hot_layers()
++                if pinned_exl3 and self.tp3.global_hot_budget:
++                    raise ValueError("FLARE_DS41_EXL3_HOT_LAYERS cannot be combined with global_hot_budget=True")
 +                per_layer = layer_hot_count(layer, self.tp3.hot_experts)
 +                if per_layer != self.tp3.hot_experts:
 +                    hot = hot_expert_ids(layer, count, replace(self.tp3, hot_experts=per_layer, global_hot_budget=False))
 +                hot = [] if hot is None else list(hot)
-+                hot_set = set(hot)
-+                order = hot + [e for e in range(count) if e not in hot_set]
-+                mixed = storage.mixed_allocate
-+                slots = torch.empty((count,), dtype=torch.int32)
-+                slots[order] = torch.arange(count, dtype=torch.int32)
-+                hot_map = persistent_copy(slots.to(self.device))
-+                hot_rows = len(hot)
++                if len(hot) < count:
++                    storage = getattr(self._host_allocator, "__self__", None)
++                    if storage is None or not hasattr(storage, "mixed_allocate"):
++                        raise ValueError("EXL3 parking needs CoreStorage.host_allocate as the host allocator")
++                    hot_set = set(hot)
++                    order = hot + [e for e in range(count) if e not in hot_set]
++                    mixed = storage.mixed_allocate
++                    slots = torch.empty((count,), dtype=torch.int32)
++                    slots[order] = torch.arange(count, dtype=torch.int32)
++                    hot_map = persistent_copy(slots.to(self.device))
++                    hot_rows = len(hot)
 +            experts = load_exl3_experts(self, [f"{ffn}.experts.{i}" for i in order], rank=shard.rank,
 +                                        world=shard.world_size, hot_rows=hot_rows, mixed_allocate=mixed,
 +                                        codebook="mcg" if draft else "mul1")
@@ -48267,7 +48771,7 @@ index 57470ff..823d341 100644
          residual = {name: self.load_tensor(prefix + "." + name) for name in (
              "hc_attn_fn", "hc_attn_base", "hc_attn_scale", "hc_ffn_fn", "hc_ffn_base", "hc_ffn_scale",
              "attn_norm.weight", "ffn_norm.weight")}
-@@ -194,3 +540,16 @@ class DeepSeekWeightLoader(BlockFP8WeightLoader):
+@@ -194,3 +548,16 @@ class DeepSeekWeightLoader(BlockFP8WeightLoader):
                       for r in range(shard.world_size)
                       for head in range(r, 24, shard.world_size)))
          return LayerWeights(result, routed, residual, engram)
@@ -50414,10 +50918,10 @@ index c19da33..539be78 100644
  @torch.no_grad()
 diff --git a/tests/components/test_ds41_weight_gather.py b/tests/components/test_ds41_weight_gather.py
 new file mode 100644
-index 0000000..8528800
+index 0000000..8f52216
 --- /dev/null
 +++ b/tests/components/test_ds41_weight_gather.py
-@@ -0,0 +1,831 @@
+@@ -0,0 +1,865 @@
 +# SPDX-FileCopyrightText: Copyright (c) 2026 Flare community contributors
 +# SPDX-License-Identifier: Apache-2.0
 +
@@ -51004,17 +51508,20 @@ index 0000000..8528800
 +        TP3Config(zero_rep_attention=1)
 +
 +    assert RELEASE_ENV["FLARE_DS41_ZERO_REP_ATTENTION"] == "1"
-+    assert "FLARE_DS41_MOE_RESERVE_SMS" not in RELEASE_ENV
++    assert RELEASE_ENV["FLARE_DS41_MOE_RESERVE_SMS"] == "4"
 +    env_custom = export_environment(ZERO_REP_ATTENTION="0", MOE_RESERVE_SMS="12")
 +    cfg_custom = TP3Config.from_environment(env_custom)
 +    assert cfg_custom.zero_rep_attention is False
 +    assert cfg_custom.moe_reserve_sms == 12
++    env_unset = export_environment(MOE_RESERVE_SMS="")
++    assert TP3Config.from_environment(env_unset).moe_reserve_sms is None
 +
 +
 +def test_moe_reserve_sms_dynamic_probing(monkeypatch):
 +    from hyperflare_recipes.components import moe as moe_mod
 +
 +    seen_caps = []
++    seen_kwargs = []
 +
 +    @dataclass(frozen=True)
 +    class FakeCapWithReserve:
@@ -51023,7 +51530,7 @@ index 0000000..8528800
 +        route_num_experts: int = 0
 +        output_layout: str = "token"
 +        input_format: str = "bf16"
-+        reserve_sms: int = 0
++        reserve_sms: int | None = 8
 +
 +    @dataclass(frozen=True)
 +    class FakeCapWithoutReserve:
@@ -51033,9 +51540,16 @@ index 0000000..8528800
 +        output_layout: str = "token"
 +        input_format: str = "bf16"
 +
-+    def _run_with_cap(cap_cls, reserve_sms):
++    def _run_with_cap(cap_cls, reserve_sms=None, *, pass_kw=True):
 +        seen_caps.clear()
-+        monkeypatch.setattr(moe_mod.fused_moe, "ExecutionCapacity", cap_cls)
++        seen_kwargs.clear()
++
++        def _cap_factory(**kw):
++            seen_kwargs.append(dict(kw))
++            return cap_cls(**kw)
++
++        _cap_factory.__signature__ = __import__("inspect").signature(cap_cls)
++        monkeypatch.setattr(moe_mod.fused_moe, "ExecutionCapacity", _cap_factory)
 +        monkeypatch.setattr(
 +            moe_mod.fused_moe,
 +            "plan_execution",
@@ -51054,19 +51568,31 @@ index 0000000..8528800
 +        ids = torch.zeros((4, 2), dtype=torch.int32)
 +        wts = torch.ones((4, 2), dtype=torch.float32)
 +        out = torch.zeros((4, 16), dtype=torch.bfloat16)
++        extra = {"reserve_sms": reserve_sms} if pass_kw else {}
 +        obj = moe_mod.PreparedRoutedExperts(
-+            src, fake_experts, ids, wts, out, session=None, name="test", reserve_sms=reserve_sms
++            src, fake_experts, ids, wts, out, session=None, name="test", **extra
 +        )
-+        return obj, seen_caps[0]
++        return obj, seen_caps[0], seen_kwargs[0]
 +
-+    obj_with, cap_with = _run_with_cap(FakeCapWithReserve, 8)
-+    assert obj_with.reserve_sms == 8 and cap_with.reserve_sms == 8
++    # Default / None omits reserve_sms so b12x's own default (8 SMs) is preserved.
++    obj_default, cap_default, kw_default = _run_with_cap(FakeCapWithReserve, pass_kw=False)
++    assert obj_default.reserve_sms is None
++    assert "reserve_sms" not in kw_default
++    assert cap_default.reserve_sms == 8
 +
-+    obj_zero, cap_zero = _run_with_cap(FakeCapWithReserve, 0)
-+    assert obj_zero.reserve_sms == 0 and cap_zero.reserve_sms == 0
++    obj_none, cap_none, kw_none = _run_with_cap(FakeCapWithReserve, None)
++    assert obj_none.reserve_sms is None
++    assert "reserve_sms" not in kw_none
++    assert cap_none.reserve_sms == 8
 +
-+    obj_without, cap_without = _run_with_cap(FakeCapWithoutReserve, 8)
-+    assert obj_without.reserve_sms == 8 and not hasattr(cap_without, "reserve_sms")
++    obj_with, cap_with, kw_with = _run_with_cap(FakeCapWithReserve, 4)
++    assert obj_with.reserve_sms == 4 and kw_with["reserve_sms"] == 4 and cap_with.reserve_sms == 4
++
++    obj_zero, cap_zero, kw_zero = _run_with_cap(FakeCapWithReserve, 0)
++    assert obj_zero.reserve_sms == 0 and kw_zero["reserve_sms"] == 0 and cap_zero.reserve_sms == 0
++
++    obj_without, cap_without, kw_without = _run_with_cap(FakeCapWithoutReserve, 8)
++    assert obj_without.reserve_sms == 8 and "reserve_sms" not in kw_without and not hasattr(cap_without, "reserve_sms")
 +
 +    with pytest.raises(ValueError, match="reserve_sms"):
 +        _run_with_cap(FakeCapWithReserve, -1)
@@ -51234,6 +51760,18 @@ index 0000000..8528800
 +    assert dec.weight_gather._dummy_pool is not None
 +    dec.weight_gather._release_dummy_pool()
 +    assert dec.weight_gather._dummy_pool is None
++
++    # When moe_reserve_sms=None, encoder row_shard_dma layers receive None (preserving b12x's default 8 SMs)
++    # while non-DMA decoder layers 20..39 keep explicit reserve_sms=0.
++    seen_layers.clear()
++    ds_decoder.PreparedDecoder(
++        weights, None, scratch, meta, None, mode="prefill",
++        runtime=FakeDmaRuntime(), vocabulary_runtime=None, coordinator=None, session=None, name="dec_default",
++        workspace=arena, tp3=TP3Config(zero_rep_attention=True, moe_reserve_sms=None), encoder_only=False,
++        row_shard_prefill=True, row_shard_attention=True, examples={},
++    )
++    assert all(seen_layers[i].reserve_sms is None for i in range(20))
++    assert all(seen_layers[i].reserve_sms == 0 for i in range(20, 40))
 +
 +
 +def test_bootstrap_sets_flare_instantiation_flags_9():
@@ -52097,7 +52635,7 @@ index 0000000..b473007
 +    assert torch.equal(sharded_pools[0].backing, ref_pool.backing)
 diff --git a/tests/components/test_fused_mhc_allreduce_wiring.py b/tests/components/test_fused_mhc_allreduce_wiring.py
 new file mode 100644
-index 0000000..a1d5228
+index 0000000..9d5f008
 --- /dev/null
 +++ b/tests/components/test_fused_mhc_allreduce_wiring.py
 @@ -0,0 +1,1697 @@
@@ -52612,7 +53150,7 @@ index 0000000..a1d5228
 +    assert len(loaded_log) == 3
 +    phases = [(spec[9], spec[10]) for spec in compiled_log]
 +    assert phases == [(False, 0), (True, 0), (True, 1)]
-+    assert all(spec[6] == 8 and spec[7] is True and spec[11] is True for spec in compiled_log)
++    assert all(spec[6] == 1 and spec[7] is True and spec[11] is True for spec in compiled_log)
 +
 +    # 1 warmup call advances eager_slot 0 -> 1 (odd phase!)
 +    fused(peer_xs[0], res, pp, pc, pre_mix=pm)
@@ -53601,7 +54139,7 @@ index 0000000..a1d5228
 +    pp9 = torch.ones((9, 4), dtype=torch.float32)
 +    pc9 = torch.ones((9, 4, 4), dtype=torch.float32)
 +    pm9 = torch.ones((9, 4), dtype=torch.float32)
-+    with pytest.raises(ValueError, match="requires 1 <= tokens <="):
++    with pytest.raises(ValueError, match="requires 0 <= tokens <="):
 +        fused(x9, res9, pp9, pc9, pre_mix=pm9)
 +    assert runtime.channel._state.eager_slot == 1
 +
@@ -53713,7 +54251,7 @@ index 0000000..a1d5228
 +
 +
 +def test_transport_selection_forwarding_and_runner_cache_key_isolation(monkeypatch):
-+    """_transport forwards transport when supported and keeps (cs=8, oneshot) distinct from (cs=8, rsag)."""
++    """_transport forwards transport when supported and keeps (cs=4, oneshot) distinct from (cs=4, rsag)."""
 +    from b12x._lib import compile_plan
 +    from b12x.norm.mhc import _split_lagged
 +    from hyperflare_recipes.components import mhc_overlap
@@ -53750,11 +54288,11 @@ index 0000000..a1d5228
 +            _split_lagged, "compile_cluster_allreduce_post_y_norm", fake_compile_with_transport, raising=False
 +        )
 +        monkeypatch.setattr(_split_lagged, "oneshot_channel_sentinel_params", _mock_sentinel_params, raising=False)
-+        monkeypatch.setattr(_split_lagged, "split_lagged_cluster_size", lambda m: 8 if m <= 16 else 4, raising=False)
++        monkeypatch.setattr(_split_lagged, "cluster_allreduce_cluster_size", lambda m: 4 if m <= 4 else 1, raising=False)
 +        monkeypatch.setattr(
 +            _split_lagged,
 +            "cluster_allreduce_transport",
-+            lambda m, w: "oneshot" if (w <= 2 or m <= 4) else "rsag",
++            lambda m, w: "oneshot" if (w <= 2 or m <= 1) else "rsag",
 +            raising=False,
 +        )
 +        monkeypatch.setattr(compile_plan, "load_programs", lambda r: None)
@@ -53784,17 +54322,17 @@ index 0000000..a1d5228
 +            f._finalize()
 +            return f
 +
++        f1 = make_fused(1)
 +        f4 = make_fused(4)
-+        f8 = make_fused(8)
-+        assert f4._transport() == "oneshot"
-+        assert f8._transport() == "rsag"
++        assert f1._transport() == "oneshot"
++        assert f4._transport() == "rsag"
 +        assert [t for _, t, _, _ in seen_transports] == [
 +            "oneshot", "oneshot", "oneshot", "rsag", "rsag", "rsag",
 +        ]
-+        # Both (cs=8, "oneshot") and (cs=8, "rsag") coexist in _SPLIT_MHC_RUNNERS (3 phases each = 6 entries).
++        # Both (cs=4, "oneshot") and (cs=4, "rsag") coexist in _SPLIT_MHC_RUNNERS (3 phases each = 6 entries).
 +        assert len(mhc_overlap._SPLIT_MHC_RUNNERS) == 6
 +        tags = {runner.tag[:2] for runner in mhc_overlap._SPLIT_MHC_RUNNERS.values()}
-+        assert tags == {(8, "oneshot"), (8, "rsag")}
++        assert tags == {(4, "oneshot"), (4, "rsag")}
 +    finally:
 +        mhc_overlap._SPLIT_MHC_RUNNERS.clear()
 +        mhc_overlap._SPLIT_MHC_RUNNERS.update(before_runners)
@@ -64828,10 +65366,10 @@ index 0000000..0c0885c
 +    assert "(3840, 4096, 4608, 5376, 6144, 7680)" in script
 diff --git a/tests/recipes/test_deepseek41_tp3_config.py b/tests/recipes/test_deepseek41_tp3_config.py
 new file mode 100644
-index 0000000..3e6d308
+index 0000000..d464fb5
 --- /dev/null
 +++ b/tests/recipes/test_deepseek41_tp3_config.py
-@@ -0,0 +1,842 @@
+@@ -0,0 +1,856 @@
 +# SPDX-License-Identifier: Apache-2.0
 +"""TP3 fork configuration: environment parsing, defaults, validation and the metadata record (CPU only)."""
 +
@@ -64922,13 +65460,14 @@ index 0000000..3e6d308
 +                  prefill_graphs=(128, 256, 512, 768, 1536, 3072, 4608, 6144, 7680),
 +                  prefill_skip_suffix=(3072, 4608, 6144, 7680),
 +                  copy_verify_shapes=((1, 16), (2, 16), (4, 16)),
++                  moe_reserve_sms=4,
 +                  brrr_draft=True, brrr_push=True, brrr_push_v2=2, brrr_rope_angles=True, brrr_skip_pad=True,
 +                  brrr_two_shot_min=129, brrr_spin_ns=32, brrr_r1_m_thresh=17, brrr_parked_hot_r1p=2,
 +                  engram_no_readiness_barrier=True, engram_full_projection=True,
 +                  engram_local_lookup=True, engram_side_split=True)
 +
 +RELEASE_CONFIG = TP3Config(
-+    host_expert_layers=frozenset(range(20, 40)), hot_experts=340, merged_bank=True,
++    host_expert_layers=frozenset(range(20, 40)), hot_experts=375, merged_bank=True,
 +    expert_counts_dir=RELEASE_COUNTS, embed_host=True, embed_rows=True, vision_host=True,
 +    vision_stage=True, ar_rows=0, ar_part_rows=0, engram_part_rows=0, mhc_pdl=True, tp3_graph_gib=1.0,
 +    tp3_vocab_parallel=True, index_side_stream=True, context_side_stream=True,
@@ -64975,7 +65514,9 @@ index 0000000..3e6d308
 +    from hyperflare_recipes.recipes.deepseek41.bootstrap import PreparationConfig
 +
 +    config = TP3Config.from_environment(export_environment(
-+        PREFILL=str(chunk), FLARE_DS41_PREFILL_GRAPHS=ladder, ROW_SHARD_ATTENTION="0",
++        PREFILL=str(chunk), FLARE_DS41_PREFILL_GRAPHS=ladder,
++        ROW_SHARD_PREFILL="1" if chunk % 768 == 0 else "0",
++        ROW_SHARD_ATTENTION="0",
 +        IDX_SPLIT_MIN_CTX="32768", IDX_SPLIT_VARIANTS="prefill",
 +    ))
 +    preparation = PreparationConfig(max_active=4, devices=(0, 1, 2), prefill_chunk_size=chunk, tp3=config)
@@ -64989,7 +65530,9 @@ index 0000000..3e6d308
 +def test_export_script_preserves_explicit_prefill_capacities():
 +    from hyperflare_recipes.recipes.deepseek41.bootstrap import PreparationConfig
 +
-+    config = TP3Config.from_environment(export_environment(PREFILL="2048", SKIP_SUFFIX="2048", IDX_SPLIT="1024"))
++    config = TP3Config.from_environment(export_environment(
++        PREFILL="2048", ROW_SHARD_PREFILL="0", SKIP_SUFFIX="2048", IDX_SPLIT="1024",
++    ))
 +    assert config.prefill_skip_suffix == (2048,)
 +    assert config.index_row_split == (1024,)
 +    PreparationConfig(max_active=4, devices=(0, 1, 2), prefill_chunk_size=2048, tp3=config)
@@ -65002,13 +65545,15 @@ index 0000000..3e6d308
 +def test_export_script_rejects_explicit_uncaptured_prefill_capacity(switch, error):
 +    from hyperflare_recipes.recipes.deepseek41.bootstrap import PreparationConfig
 +
-+    config = TP3Config.from_environment(export_environment(PREFILL="2048", **{switch: "4096"}))
++    config = TP3Config.from_environment(export_environment(
++        PREFILL="2048", ROW_SHARD_PREFILL="0", **{switch: "4096"},
++    ))
 +    with pytest.raises(ValueError, match=rf"{error}.*not captured"):
 +        PreparationConfig(max_active=4, devices=(0, 1, 2), prefill_chunk_size=2048, tp3=config)
 +
 +
 +def test_export_script_environment_is_parsed_not_copied():
-+    assert RELEASE_ENV["FLARE_DS41_ENGRAM_CHUNK_ROWS"] == "768" and RELEASE_ENV["FLARE_DS41_HOT_EXPERTS"] == "340"
++    assert RELEASE_ENV["FLARE_DS41_ENGRAM_CHUNK_ROWS"] == "768" and RELEASE_ENV["FLARE_DS41_HOT_EXPERTS"] == "375"
 +    assert RELEASE_ENV["FLARE_DS41_EXPERT_COUNTS_DIR"] == str(RELEASE_COUNTS)
 +    assert RELEASE_ENV["FLARE_DS41_ENGRAM_FULL_PROJECTION"] == "1"
 +    assert RELEASE_ENV["FLARE_DS41_A16_QKV"] == "0"
@@ -65250,7 +65795,7 @@ index 0000000..3e6d308
 +    json.dumps(record)  # every value serializes
 +    assert TP3Config().to_metadata()["host_expert_layers"] == ""
 +    described = TP3Config.from_environment(RELEASE_ENV).describe()
-+    assert described.startswith("TP3 config: ") and "hot_experts=340" in described and "brrr_log" not in described
++    assert described.startswith("TP3 config: ") and "hot_experts=375" in described and "brrr_log" not in described
 +
 +
 +def test_metadata_records_export_switches_with_their_effective_defaults():
@@ -65362,7 +65907,12 @@ index 0000000..3e6d308
 +
 +
 +def test_planner_helpers_read_the_environment_through_the_config(monkeypatch, tmp_path):
-+    from hyperflare_recipes.recipes.deepseek41.recipe import _graph_bytes, _parked_bytes
++    from hyperflare_recipes.recipes.deepseek41.recipe import (
++        VISION_ARENA_BYTES,
++        VISION_TOWER_BYTES,
++        _graph_bytes,
++        _parked_bytes,
++    )
 +
 +    for key in RELEASE_ENV:
 +        monkeypatch.delenv(key, raising=False)
@@ -65371,9 +65921,11 @@ index 0000000..3e6d308
 +    local = -(-2304 // 3)
 +    per_expert = 2 * local * 5120 // 2 + 5120 * local // 2
 +    assert _parked_bytes(3, RELEASE_CONFIG) == (
-+        20 * (384 - 340) * per_expert
++        20 * (384 - 375) * per_expert
 +        + (129_280 * 5120 * 2 if RELEASE_CONFIG.embed_host else 0)
 +        + (129_280 * 256 * 2 if RELEASE_CONFIG.markov_embed_host else 0)
++        + (VISION_TOWER_BYTES if (RELEASE_CONFIG.vision_host or RELEASE_CONFIG.vision_stage) else 0)
++        + (VISION_ARENA_BYTES if RELEASE_CONFIG.vision_arena_host else 0)
 +    )
 +    for key, value in RELEASE_ENV.items():
 +        monkeypatch.setenv(key, value)
@@ -66587,6 +67139,805 @@ index 0000000..57d67df
 +    )
 +    assert proj.plan.override is not None
 +    assert proj.plan.override.backend == "mma"
+diff --git a/tests/recipes/test_deepseek41_wave15_hardening.py b/tests/recipes/test_deepseek41_wave15_hardening.py
+new file mode 100644
+index 0000000..5b9f5fd
+--- /dev/null
++++ b/tests/recipes/test_deepseek41_wave15_hardening.py
+@@ -0,0 +1,793 @@
++# SPDX-FileCopyrightText: Copyright (c) 2026 Flare community contributors
++# SPDX-License-Identifier: Apache-2.0
++
++"""CPU-only unit tests for Wave 15.2 bugfixes and hardening across DS41 components and recipes."""
++
++from __future__ import annotations
++
++import ast
++import inspect
++import math
++import threading
++from dataclasses import replace
++from pathlib import Path
++from types import SimpleNamespace
++
++import pytest
++import torch
++
++from hyperflare_recipes.components import (
++    compressed_mla,
++    mla_h24_decode,
++    mla_h24_kernel,
++    mla_h24_prefill,
++    weight_gather,
++)
++from hyperflare_recipes.components.parallel import TensorParallelShard
++from hyperflare_recipes.recipes.deepseek41 import bootstrap, engram, recipe, weights
++from hyperflare_recipes.recipes.deepseek41.bootstrap import PreparationConfig, _materialize_unbacked_pools
++from hyperflare_recipes.recipes.deepseek41.tp3_config import TP3Config, parse_layers
++
++
++# ---------------------------------------------------------------------------
++# P0-1 & P2-9: mla_h24_decode direct_output ABI / attn_sink & thread-local pending
++# ---------------------------------------------------------------------------
++
++def _fake_decode_grid_real(
++    q_all, kv_flat, swa_indices, mid_out, mid_lse, swa_len_t,
++    extra_kv_flat, extra_indices_t, extra_len_t, sm_scale, latent_scale,
++    model_type, compute_mode, scale_format, fp8_rope, swa_page_size, topk, extra_topk,
++    num_main_chunks, num_splits, chunks_per_split, stride_kv_block, pbs_extra,
++    stride_extra_kv_block, grid_h_blocks, valid_hpb, head_block_offset,
++    has_extra, per_token_len, latent_scale_per_token, v41_fp8_internal, v41_heads_per_block,
++    *, indexed_page_table=None, indexed_num_pages=0, attn_sink=None, direct_output=False, _prepared=None,
++):
++    return ("inner", head_block_offset, valid_hpb, direct_output, attn_sink)
++
++
++def _decode_call_kwargs(
++    *,
++    rows: int = 8,
++    num_splits: int = 1,
++    direct_output: bool = True,
++    stride1: int = 512,
++    head_block_offset: int = 0,
++    valid_hpb: int = 16,
++    attn_sink: torch.Tensor | None = None,
++    prepared=None,
++):
++    q_all = torch.zeros((rows, 24, 512), dtype=torch.bfloat16)
++    kv_flat = torch.zeros((16, 528), dtype=torch.uint8)
++    swa_indices = torch.zeros((rows, 64), dtype=torch.int32)
++    if stride1 == 512:
++        mid_out = torch.zeros((rows, 24, num_splits, 512), dtype=torch.bfloat16)
++    else:
++        # Padded head stride != D_NOPE (512), e.g., stride(1) == 576.
++        storage = torch.zeros((rows, 24, stride1), dtype=torch.bfloat16)
++        mid_out = storage[:, :, :512].unsqueeze(2)
++    mid_lse = torch.zeros((rows, 24, num_splits), dtype=torch.float32)
++    swa_len_t = torch.full((rows,), 64, dtype=torch.int32)
++    extra_kv_flat = torch.zeros((16, 304), dtype=torch.uint8)
++    extra_indices_t = torch.zeros((rows, 64), dtype=torch.int32)
++    extra_len_t = torch.zeros((rows,), dtype=torch.int32)
++    return dict(
++        q_all=q_all, kv_flat=kv_flat, swa_indices=swa_indices, mid_out=mid_out, mid_lse=mid_lse,
++        swa_len_t=swa_len_t, extra_kv_flat=extra_kv_flat, extra_indices_t=extra_indices_t,
++        extra_len_t=extra_len_t, sm_scale=512 ** -0.5, latent_scale=1.0,
++        model_type=3, compute_mode=1, scale_format=2, fp8_rope=False, swa_page_size=128,
++        topk=64, extra_topk=64, num_main_chunks=1, num_splits=num_splits, chunks_per_split=1,
++        stride_kv_block=528, pbs_extra=64, stride_extra_kv_block=304,
++        grid_h_blocks=1, valid_hpb=valid_hpb, head_block_offset=head_block_offset,
++        has_extra=True, per_token_len=True, latent_scale_per_token=False, v41_fp8_internal=False,
++        v41_heads_per_block=16, indexed_page_table=None, indexed_num_pages=0,
++        attn_sink=attn_sink, direct_output=direct_output, _prepared=prepared,
++    )
++
++
++def test_h24_decode_rejects_direct_output_non_512_stride_and_keys_replay_on_prepared_mode(monkeypatch):
++    inner_calls = []
++    launched_calls = []
++
++    def fake_inner(*args, **kwargs):
++        inner_calls.append(kwargs)
++        return _fake_decode_grid_real(*args, **kwargs)
++
++    from b12x._lib.compile_plan import ProgramKey
++
++    class FakePrepared:
++        def __init__(self, kernel_id):
++            self.__b12x_programs__ = (ProgramKey("cute", f"key-{kernel_id}", kernel_id),)
++
++    def fake_launcher(*args, **kwargs):
++        launched_calls.append(kwargs)
++        final = kwargs.get("output") is not None
++        return FakePrepared(mla_h24_decode.KERNEL_ID_FINAL if final else mla_h24_decode.KERNEL_ID)
++
++    wrapper = mla_h24_decode._H24Launch(
++        fake_inner, _fake_decode_grid_real, policy=((128, True),), launcher=fake_launcher
++    )
++    sink = torch.linspace(-1.0, 1.0, 24, dtype=torch.float32)
++
++    # 1. direct_output=True with stride(1) != 512 must fall back cleanly to inner (b12x), preserving attn_sink.
++    bad_stride_kw = _decode_call_kwargs(direct_output=True, stride1=576, attn_sink=sink)
++    res0 = wrapper(**bad_stride_kw)
++    assert res0[0] == "inner" and res0[4] is sink
++    assert len(inner_calls) == 1 and len(launched_calls) == 0
++
++    # Remainder call for same non-eligible shape also delegates cleanly to inner.
++    bad_rem_kw = dict(bad_stride_kw, head_block_offset=1, valid_hpb=8)
++    res1 = wrapper(**bad_rem_kw)
++    assert res1[0] == "inner" and len(inner_calls) == 2 and len(launched_calls) == 0
++
++    # 2. direct_output=True with stride(1) == 512 is eligible and compiles final epilogue with attn_sink.
++    good_kw = _decode_call_kwargs(direct_output=True, stride1=512, attn_sink=sink)
++    prog_final = wrapper(**good_kw)
++    assert len(launched_calls) == 1
++    assert launched_calls[0]["output"] is not None
++    assert launched_calls[0]["attn_sink"] is sink
++    assert mla_h24_decode._is_h24_final_program(prog_final) is True
++    assert wrapper(**dict(good_kw, head_block_offset=1, valid_hpb=8)) is mla_h24_decode.REMAINDER_DONE
++
++    # 3. Replay keys is_final_replay on the prepared program's actual mode, NOT blindly on direct_output.
++    recorded_replays = []
++    import b12x._lib.compiler as b12x_compiler
++
++    monkeypatch.setattr(
++        mla_h24_decode,
++        "_decode_runtime_args",
++        lambda *a, **kw: ("args", kw.get("output") is not None, kw.get("attn_sink")),
++    )
++    monkeypatch.setattr(
++        b12x_compiler,
++        "run_compiled",
++        lambda prog, rargs: recorded_replays.append((prog, rargs)) or "ran",
++    )
++
++    # Final program replays with output + attn_sink.
++    assert wrapper(**dict(good_kw, _prepared=prog_final)) == "ran"
++    assert recorded_replays[-1][1] == ("args", True, sink)
++
++    # Non-final prepared program (KERNEL_ID) MUST replay with partial args (no output/attn_sink),
++    # even if direct_output=True is passed at call time!
++    prog_partial = FakePrepared(mla_h24_decode.KERNEL_ID)
++    assert mla_h24_decode._is_h24_final_program(prog_partial) is False
++    assert wrapper(**dict(good_kw, _prepared=prog_partial)) == "ran"
++    assert recorded_replays[-1][1] == ("args", False, None)
++
++    # state_uses_q_rope recognizes KERNEL_ID_FINAL_ROPE as Q-RoPE-fused.
++    rope_final = FakePrepared(mla_h24_decode.KERNEL_ID_FINAL_ROPE)
++    fake_state = SimpleNamespace(launch=SimpleNamespace(grid_programs=(rope_final,)))
++    assert compressed_mla.state_uses_q_rope(fake_state) is True
++
++
++def test_h24_pending_maps_are_thread_local():
++    def _dummy(*args, **kwargs):
++        return None
++
++    dec = mla_h24_decode._H24Launch(_dummy, _fake_decode_grid_real, policy=((128, True),))
++    pre = mla_h24_prefill._H24PrefillLaunch(_dummy)
++    dec.pending[0] = ("main", 1)
++    dec.pending_merge[0] = 1234
++    pre.pending[0] = ("main", 2)
++
++    seen = {}
++
++    def worker():
++        seen["dec_pending_initial"] = dict(dec.pending)
++        seen["dec_merge_initial"] = dict(dec.pending_merge)
++        seen["pre_pending_initial"] = dict(pre.pending)
++        dec.pending[0] = ("worker", 9)
++        dec.pending_merge[0] = 9999
++        pre.pending[0] = ("worker", 10)
++        seen["dec_pending_after"] = dict(dec.pending)
++
++    t = threading.Thread(target=worker)
++    t.start()
++    t.join()
++
++    assert seen["dec_pending_initial"] == {}
++    assert seen["dec_merge_initial"] == {}
++    assert seen["pre_pending_initial"] == {}
++    assert seen["dec_pending_after"] == {0: ("worker", 9)}
++    assert dec.pending == {0: ("main", 1)}
++    assert dec.pending_merge == {0: 1234}
++    assert pre.pending == {0: ("main", 2)}
++
++
++# ---------------------------------------------------------------------------
++# P0-2 & P2-9: ScratchPool cleanup window, partial-OOM cascade, COPY_VERIFY cap
++# ---------------------------------------------------------------------------
++
++def test_materialize_unbacked_pools_isolates_oom_and_preserves_primary_exception():
++    calls = []
++
++    class FakePool:
++        def __init__(self, name, *, unbacked, fail=False):
++            self.name = name
++            self.unbacked = list(unbacked)
++            self.fail = fail
++
++        def materialize(self):
++            calls.append(self.name)
++            if self.fail:
++                raise RuntimeError(f"OOM on {self.name}")
++            self.unbacked.clear()
++
++    p_backed = FakePool("backed", unbacked=[])
++    p_fail = FakePool("oom_pool", unbacked=[(0x1000, 4096)], fail=True)
++    p_ok = FakePool("ok_pool", unbacked=[(0x2000, 4096)], fail=False)
++
++    # With a primary exception: all unbacked pools are attempted, OOM is noted, primary_exc is NOT masked.
++    primary = ValueError("catalog failure")
++    _materialize_unbacked_pools((None, p_backed, p_fail, p_ok), primary_exc=primary)
++    assert calls == ["oom_pool", "ok_pool"]
++    assert p_ok.unbacked == []
++    assert any("OOM on oom_pool" in note for note in getattr(primary, "__notes__", ()))
++
++    # Without a primary exception: first cleanup error is raised AFTER remaining unbacked pools are attempted.
++    calls.clear()
++    p_fail2 = FakePool("oom2", unbacked=[(0x3000, 4096)], fail=True)
++    p_ok2 = FakePool("ok2", unbacked=[(0x4000, 4096)], fail=False)
++    p_fail3 = FakePool("oom3", unbacked=[(0x5000, 4096)], fail=True)
++    with pytest.raises(RuntimeError, match="OOM on oom2") as excinfo:
++        _materialize_unbacked_pools((p_fail2, p_ok2, p_fail3), primary_exc=None)
++    assert calls == ["oom2", "ok2", "oom3"]
++    assert p_ok2.unbacked == []
++    assert any("OOM on oom3" in note for note in getattr(excinfo.value, "__notes__", ()))
++
++
++def test_bootstrap_protected_try_window_covers_all_scratch_pools_and_session():
++    src = Path(bootstrap.__file__).read_text()
++    fn = src.split("def prepare_rank(", 1)[1]
++    idx_init = fn.index("scratch_pool = scratch_pool_b = scored_scratch_pool = scored_scratch_pool_b = feature_pool = None")
++    idx_try = fn.index("try:", idx_init)
++    idx_alloc = fn.index("scratch_pool = core_storage.scratch_pool()")
++    idx_scored = fn.index("scored_scratch_pool = core_storage.scratch_pool()")
++    idx_feature = fn.index("feature_pool = core_storage.scratch_pool()")
++    idx_finally = fn.index("finally:", idx_feature)
++    idx_freeze = fn.index("session.freeze()", idx_finally)
++
++    assert idx_init < idx_try < idx_alloc < idx_scored < idx_feature < idx_finally < idx_freeze
++    finally_body = fn[idx_finally:idx_freeze]
++    assert "transient.close()" in finally_body
++    assert "_materialize_unbacked_pools(" in finally_body
++    assert "session.__exit__(" in finally_body
++
++
++def test_preparation_config_validates_wide_copy_verify_against_brrr_max_rows():
++    brrr_tp3 = TP3Config(brrr_layers=frozenset({0}), brrr_ckpt=Path("/ckpt"))
++    plain_tp3 = TP3Config()
++
++    # 4 * 32 = 128 == brrr.MAX_ROWS: accepted.
++    cfg_ok = PreparationConfig(
++        max_active=8,
++        speculative_token_capacity=256,
++        copy_verify_shapes=((4, 32),),
++        tp3=brrr_tp3,
++    )
++    assert cfg_ok.copy_verify_shapes == ((4, 32),)
++
++    # 4 * 64 = 256 > brrr.MAX_ROWS (128) with brrr_layers set: rejected upfront!
++    with pytest.raises(ValueError, match="BRRR kernel MAX_ROWS"):
++        PreparationConfig(
++            max_active=8,
++            speculative_token_capacity=256,
++            copy_verify_shapes=((4, 64),),
++            tp3=brrr_tp3,
++        )
++
++    # Without brrr_layers, 4 * 64 = 256 within speculative_token_capacity=256 is accepted.
++    cfg_no_brrr = PreparationConfig(
++        max_active=8,
++        speculative_token_capacity=256,
++        copy_verify_shapes=((4, 64),),
++        tp3=plain_tp3,
++    )
++    assert cfg_no_brrr.copy_verify_shapes == ((4, 64),)
++
++
++# ---------------------------------------------------------------------------
++# P1-3: H24DecodeKernel empty-row mid_lse write & stride guard under final_epilogue
++# ---------------------------------------------------------------------------
++
++def test_h24_decode_kernel_empty_row_final_epilogue_writes_mid_lse_and_guards_v4_store():
++    src = Path(mla_h24_kernel.__file__).read_text()
++    tree = ast.parse(src)
++    cls = next(n for n in ast.walk(tree) if isinstance(n, ast.ClassDef) and n.name == "H24DecodeKernel")
++    body = next(n for n in cls.body if isinstance(n, ast.FunctionDef) and n.name == "_kernel_body")
++
++    empty_if = next(
++        n for n in ast.walk(body)
++        if isinstance(n, ast.If)
++        and "active_chunks" in ast.unparse(n.test)
++        and "Int32(0)" in ast.unparse(n.test)
++    )
++    final_if = empty_if.body[0]
++    assert isinstance(final_if, ast.If) and "final_epilogue" in ast.unparse(final_if.test)
++    final_src = ast.unparse(final_if.body)
++    assert "output_stride_dim == 1 and self.output_stride_head % 8 == 0" in final_src
++    assert "st_global_v4_u32" in final_src
++    assert "cutlass.BFloat16(0.0)" in final_src
++    assert "mid_lse[token_idx, tid, Int32(0)] = Float32(attn_sink[tid]) * Float32(LOG2_E)" in final_src
++    assert "mid_lse[token_idx, tid, Int32(0)] = Float32(-Float32.inf)" in final_src
++
++
++# ---------------------------------------------------------------------------
++# P1-5 & P2-2: DS41AttentionWeightGatherer RoCE / stream_handle=0 / handoff idx==0
++# ---------------------------------------------------------------------------
++
++def test_weight_gather_roce_forces_sync_skips_event_wait_and_dedups_handoff(monkeypatch):
++    from tests.components.test_ds41_weight_gather import _make_full_and_sharded_ds41_attention
++    from ignition.preparation.scratch import ScratchArena
++
++    _, _, rank_shards, text_cfg = _make_full_and_sharded_ds41_attention(3)
++
++    class FakeGather:
++        def __init__(self, src, dst, **kw):
++            self.single = False
++            self.dma = True
++            self.runtime = kw["runtime"]
++            self.plan = SimpleNamespace(memory_requirements=lambda: SimpleNamespace(scratch_nbytes=0))
++
++        def functional(self, *, session):
++            return self
++
++    monkeypatch.setattr(weight_gather, "PreparedGatherShards", FakeGather)
++    monkeypatch.setattr(weight_gather, "_row_shard_capacity_bytes", lambda rt: 256 << 10)  # force multi-slice
++
++    # 1. RoCE runtime forces stream_handle == 0 even if workspace has overlap + CUDA-like stream.
++    monkeypatch.setattr(weight_gather, "_roce", lambda rt: True)
++    fake_arena = ScratchArena("cpu", overlap=True)
++    roce_wg = weight_gather.DS41AttentionWeightGatherer(
++        [rank_shards[0]],
++        text_cfg,
++        world_size=3,
++        runtime=SimpleNamespace(world_size=3, max_bytes=256 << 10, shard_capacity=256 << 10),
++        coordinator=None,
++        session=None,
++        name="roce_test",
++        workspace=fake_arena,
++        device=torch.device("cpu"),
++    )
++    assert roce_wg.is_roce is True
++    assert roce_wg.stream_handle == 0
++    assert roce_wg.use_aux_stream is False
++
++    # 2. With stream_handle == 0, finish_all / wait_qb_woa / wait_wob NEVER call _weight_event_wait!
++    wait_calls = []
++    order_calls = []
++    dma_calls = []
++    monkeypatch.setattr(weight_gather, "_weight_event_wait", lambda *a: wait_calls.append(a))
++    monkeypatch.setattr(weight_gather, "_weight_order_after", lambda *a: order_calls.append(a))
++    monkeypatch.setattr(
++        weight_gather,
++        "_weight_dma_gather_slice",
++        lambda src, dst, tok, deps, op_h, stream_h, handoff_ev, done_ev: dma_calls.append(
++            (stream_h, handoff_ev, done_ev)
++        ),
++    )
++
++    tok = torch.zeros(1, dtype=torch.int32)
++    dep = torch.zeros(1, dtype=torch.bfloat16)
++    p_all = roce_wg.start_all(0, [dep], channel_token=tok)
++    assert len(dma_calls) > 6  # multi-slice
++    assert all(sh == 0 and h == -1 and d == -1 for sh, h, d in dma_calls)
++    roce_wg.finish_all(p_all, [dep])
++    p_qw = roce_wg.start_qb_woa(0, [dep], channel_token=tok)
++    roce_wg.wait_qb_woa(p_qw, [dep])
++    p_wb = roce_wg.start_wob(0, [dep], channel_token=tok)
++    roce_wg.wait_wob(p_wb, [dep])
++    assert wait_calls == []
++    assert len(order_calls) == 3
++
++    # 3. With async stream_handle != 0, handoff_ev is passed ONLY on idx == 0 and done_ev ONLY on idx == last_idx!
++    dma_calls.clear()
++    wait_calls.clear()
++    roce_wg.stream_handle = 0x1234
++    roce_wg.use_aux_stream = True
++    p_qw_async = roce_wg.start_qb_woa(0, [dep], channel_token=tok)
++    assert len(dma_calls) >= 4
++    handoffs = [h for _, h, _ in dma_calls]
++    dones = [d for _, _, d in dma_calls]
++    assert handoffs[0] == roce_wg._ev_handoff.handle
++    assert all(h == -1 for h in handoffs[1:])
++    assert all(d == -1 for d in dones[:-1])
++    assert dones[-1] == p_qw_async.done_ev.handle
++    roce_wg.wait_qb_woa(p_qw_async, [dep])
++    assert len(wait_calls) == 1
++
++
++# ---------------------------------------------------------------------------
++# P1-6: Engram lookahead shared_token_map & multi-row la_live_seqs
++# ---------------------------------------------------------------------------
++
++def test_engram_lookahead_shares_token_map_and_computes_full_la_live_seqs(monkeypatch):
++    seen_init_kwargs = []
++    seen_publish_calls = []
++
++    class FakePreparedReq:
++        def __init__(self, *args, **kwargs):
++            seen_init_kwargs.append(kwargs)
++
++        def functional(self):
++            return self
++
++        def __call__(self, *args, **kwargs):
++            pass
++
++        def publish_lookahead(self, la_tokens, la_qsl, next_history, la_live_counts, la_live_rows, mailbox):
++            seen_publish_calls.append(
++                (la_qsl.clone(), la_live_counts.clone(), la_live_rows.clone())
++            )
++
++    monkeypatch.setattr(engram, "PreparedEngramRequests", FakePreparedReq)
++    monkeypatch.setattr(engram, "gather_rows", lambda region, state_rows, out: out.zero_())
++
++    device_tmap = torch.arange(32, dtype=torch.int64)
++    tables = SimpleNamespace(
++        device_token_map=device_tmap,
++        share_token_map=True,
++        token_map=tuple(range(32)),
++        sequence=torch.zeros(1, dtype=torch.int64),
++        staged_heads=8,
++        geometry=SimpleNamespace(layer_ids=(1,)),
++        inputs={1: SimpleNamespace(hashes=torch.zeros((16, 8), dtype=torch.int64))},
++        mailboxes={1: SimpleNamespace(device_view=torch.zeros(200, dtype=torch.int64))},
++        prefetch_mailboxes={1: SimpleNamespace(device_view=torch.zeros(200, dtype=torch.int64))},
++        row_mapping={},
++        local_heads=lambda: list(range(8)),
++    )
++    meta = SimpleNamespace(
++        token_ids=torch.zeros(16, dtype=torch.int64),
++        query_start_loc=torch.tensor([0, 4, 4, 8, 8], dtype=torch.int32),
++        starts=torch.tensor([0, 0, 10, 0], dtype=torch.int32),
++        lengths=torch.tensor([4, 0, 4, 0], dtype=torch.int32),
++        state_rows=torch.tensor([0, 1, 2, 3], dtype=torch.int32),
++        live_counts=torch.tensor([8, 4], dtype=torch.int32),
++    )
++    la_inputs = SimpleNamespace(
++        lookahead_token_ids=torch.arange(16, dtype=torch.int64),
++        # Only slot 2 has lookahead tokens (rows 0, 1, 3 are 0).
++        lookahead_query_lengths=torch.tensor([0, 0, 5, 0], dtype=torch.int32),
++    )
++    pool = SimpleNamespace(region=lambda name: torch.zeros((8, 3), dtype=torch.int64))
++
++    req = engram.PreparedTableRequests(tables, meta, pool, session=None, name="prefill", lookahead_inputs=la_inputs)
++    assert len(seen_init_kwargs) == 1
++    assert seen_init_kwargs[0]["shared_token_map"] is device_tmap
++
++    # With share_token_map=False, shared_token_map=None is passed.
++    tables_unshared = SimpleNamespace(**{**tables.__dict__, "share_token_map": False})
++    seen_init_kwargs.clear()
++    engram.PreparedTableRequests(tables_unshared, meta, pool, session=None, name="prefill_u", lookahead_inputs=la_inputs)
++    assert seen_init_kwargs[0]["shared_token_map"] is None
++
++    # Multi-row la_live_seqs must equal rows (4), NOT count of nonzero rows (1), so uncompacted slot 2 is hashed!
++    req(meta)
++    assert len(seen_publish_calls) == 1
++    la_qsl, la_live_counts, la_live_rows = seen_publish_calls[-1]
++    assert la_qsl.tolist() == [0, 0, 0, 5, 5]
++    assert la_live_counts.tolist() == [5, 4]
++    assert la_live_rows.tolist() == [5 * 8]
++
++    # When zero lookahead tokens are present across all rows, la_live_seqs is 0.
++    la_inputs.lookahead_query_lengths.zero_()
++    req(meta)
++    _, la_live_counts_zero, la_live_rows_zero = seen_publish_calls[-1]
++    assert la_live_counts_zero.tolist() == [0, 0]
++    assert la_live_rows_zero.tolist() == [0]
++
++
++# ---------------------------------------------------------------------------
++# P1-7 & P2-3: TP3Config, recipe._parked_bytes, and weights.py edge cases
++# ---------------------------------------------------------------------------
++
++def test_tp3_config_edge_cases_and_no_raise_parked_bytes(monkeypatch):
++    # 1. parse_layers rejects inverted ranges, trailing dashes, negative indices, double dashes.
++    for bad in ("39-20", "20-", "-5", "20--25", "-1-3", "0-1-2"):
++        with pytest.raises(ValueError):
++            parse_layers(bad)
++
++    # 2. tp3_graph_gib rejects inf / -inf / nan / bool; graph_gib_from_environment returns None safely.
++    for bad_val in (float("inf"), float("-inf"), float("nan"), 0.0, -2.0, True):
++        with pytest.raises(ValueError, match="tp3_graph_gib must be positive"):
++            TP3Config(tp3_graph_gib=bad_val)
++    for bad_str in ("inf", "-inf", "nan", "0", "-1", "lots"):
++        assert TP3Config.graph_gib_from_environment({"FLARE_DS41_TP3_GRAPH_GIB": bad_str}) is None
++        with pytest.raises(ValueError):
++            TP3Config.from_environment({"FLARE_DS41_TP3_GRAPH_GIB": bad_str})
++
++    # 3. HOT_EXPERTS=384 with host_expert_layers works WITHOUT expert_counts_dir or merged_bank.
++    cfg_full = TP3Config.from_environment({
++        "FLARE_DS41_HOST_EXPERT_LAYERS": "20-39",
++        "FLARE_DS41_HOT_EXPERTS": "384",
++        "FLARE_DS41_GLOBAL_HOT_BUDGET": "1",
++    })
++    assert cfg_full.hot_experts == 384 and cfg_full.expert_counts_dir is None and cfg_full.merged_bank is False
++
++    # 4. check_layers includes host_expert_layers.
++    with pytest.raises(ValueError, match="host_expert_layers names layers 40"):
++        TP3Config(host_expert_layers=frozenset({20, 40})).check_layers(40)
++
++    # 5. _parked_bytes survives unrelated invalid/stale env vars, clamps layers to [0, 40), and includes vision bytes.
++    stale_env = {
++        "FLARE_DS41_BRRR_PARKED_MAX_ROWS": "12",
++        "DS41_FUSED_ATTN_PER_CHUNK": "0",
++        "FLARE_DS41_HOST_EXPERT_LAYERS": "38-45",
++        "FLARE_DS41_HOT_EXPERTS": "374",
++        "FLARE_DS41_EMBED_HOST": "1",
++        "FLARE_DS41_MARKOV_EMBED_HOST": "1",
++        "FLARE_DS41_VISION_STAGE": "1",
++        "FLARE_DS41_VISION_ARENA_HOST": "1",
++    }
++    for k in list(stale_env) + ["FLARE_DS41_VISION_HOST", "FLARE_DS41_EXL3"]:
++        monkeypatch.delenv(k, raising=False)
++    for k, v in stale_env.items():
++        monkeypatch.setenv(k, v)
++    with pytest.raises(ValueError):
++        TP3Config.from_environment()
++    settings = TP3Config.parked_settings_from_environment()
++    assert settings.host_expert_layers == frozenset({38, 39})
++    assert settings.vision_host is True and settings.vision_stage is True and settings.vision_arena_host is True
++    local = -(-2304 // 3)
++    per_expert = 2 * local * 5120 // 2 + 5120 * local // 2
++    expected = (
++        2 * (384 - 374) * per_expert
++        + 129_280 * 5120 * 2
++        + 129_280 * 256 * 2
++        + recipe.VISION_TOWER_BYTES
++        + recipe.VISION_ARENA_BYTES
++    )
++    assert recipe._parked_bytes(3) == expected
++    # Explicit TP3Config with out-of-range layer is also clamped to [0, 40) in _parked_bytes.
++    tp3_over = TP3Config(host_expert_layers=frozenset({39, 40, 41}), hot_experts=0, vision_host=True)
++    assert recipe._parked_bytes(3, tp3_over) == 1 * 384 * per_expert + recipe.VISION_TOWER_BYTES
++
++
++def test_weights_route_count_validation_exl3_bypass_and_sentinel_residency(tmp_path, monkeypatch):
++    import json
++
++    # 1. _load_layer_route_counts rejects negative, bool, float, string, non-list counts.
++    for bad_counts in ([-1, 2], [True, 2], [1.5, 2], ["1", 2], {"0": 1, "1": 2}):
++        (tmp_path / "expert-routes-rank0-layer20.json").write_text(json.dumps({"counts": bad_counts}))
++        tp3 = TP3Config(
++            host_expert_layers=frozenset({20}),
++            hot_experts=1,
++            merged_bank=True,
++            expert_counts_dir=tmp_path,
++        )
++        with pytest.raises(ValueError, match="non-negative integer"):
++            weights._load_layer_route_counts(20, 2, tp3)
++
++    # 2. P2-3: ModelWeights.load with vision_host=True parks vision.*/aligner.* on host,
++    #    keeping image_start/image_newline/image_end resident without calling host_allocator!
++    parked_names = []
++    loaded_temp_flags = {}
++
++    class FakeVisionLoader:
++        def __init__(self, manifest, device, *, shard, **kwargs):
++            self.config = SimpleNamespace(layers=0, vision={"num_hidden_layers": 32})
++            self.shard = shard
++            self._sources = {
++                "vision.patch_embed.proj.weight": None,
++                "aligner.w1.weight": None,
++                "image_start": None,
++                "image_newline": None,
++                "image_end": None,
++            }
++
++        def __enter__(self):
++            return self
++
++        def __exit__(self, *exc):
++            return False
++
++        def load_tensors(self, names):
++            return (torch.zeros((4, 8), dtype=torch.bfloat16), torch.ones(8, dtype=torch.bfloat16))
++
++        def load_tensor(self, name, temporary=False):
++            loaded_temp_flags[name] = temporary
++            return torch.ones((8,), dtype=torch.bfloat16)
++
++        def load_padded_tensor(self, name, *, rows):
++            return torch.zeros((4, 8), dtype=torch.bfloat16)
++
++    def fake_host_alloc(name, shape, dtype):
++        parked_names.append(name)
++        buf = torch.zeros(shape, dtype=dtype)
++        return SimpleNamespace(host_view=buf, device_view=buf)
++
++    monkeypatch.setattr(weights.ModelConfig, "load", classmethod(lambda cls, path, **kw: SimpleNamespace(layers=0, vision={"num_hidden_layers": 32})))
++    monkeypatch.setattr(weights, "DeepSeekWeightLoader", FakeVisionLoader)
++    monkeypatch.setattr(weights, "allocated_tensor_bytes", lambda dev: 0)
++
++    loaded = weights.ModelWeights.load(
++        SimpleNamespace(metadata_path=tmp_path),
++        "cpu",
++        shard=TensorParallelShard(0, 3),
++        host_allocator=fake_host_alloc,
++        tp3=TP3Config(vision_host=True),
++    )
++    assert set(parked_names) == {"vision.patch_embed.proj.weight", "aligner.w1.weight"}
++    assert set(loaded.vision) == {
++        "vision.patch_embed.proj.weight",
++        "aligner.w1.weight",
++        "image_start",
++        "image_newline",
++        "image_end",
++    }
++    assert loaded_temp_flags["image_start"] is False
++    assert loaded_temp_flags["image_newline"] is False
++    assert loaded_temp_flags["image_end"] is False
++    assert loaded_temp_flags["vision.patch_embed.proj.weight"] is True
++    assert loaded_temp_flags["aligner.w1.weight"] is True
++
++
++def test_weights_exl3_full_hot_bypasses_mixed_and_rejects_global_budget_conflict(tmp_path, monkeypatch):
++    import json
++    from hyperflare_recipes.recipes.deepseek41.exl3 import experts as exl3_experts
++
++    exl3_calls = []
++
++    def fake_load_exl3(loader, prefixes, *, rank, world, hot_rows, mixed_allocate, codebook):
++        exl3_calls.append((prefixes, hot_rows, mixed_allocate))
++        return SimpleNamespace(hot_rows=hot_rows)
++
++    monkeypatch.setattr(exl3_experts, "load_exl3_experts", fake_load_exl3)
++
++    class FakeStorage:
++        def host_allocate(self, *a, **kw):
++            return SimpleNamespace()
++
++        def mixed_allocate(self, *a, **kw):
++            raise AssertionError("mixed_allocate must not be called when len(hot) == count")
++
++    def _make_exl3_loader(tp3_cfg):
++        loader = weights.DeepSeekWeightLoader.__new__(weights.DeepSeekWeightLoader)
++        loader.config = SimpleNamespace(
++            exl3=True,
++            vision=None,
++            text={
++                "moe_intermediate_size": 2304,
++                "n_routed_experts": 4,
++                "kv_source_layer_ids": (),
++                "index_source_layer_ids": (),
++                "compress_ratios": [0] * 40,
++                "engram_layer_ids": (),
++            },
++        )
++        loader.shard = TensorParallelShard(0, 2)
++        loader.device = torch.device("cpu")
++        loader.tp3 = tp3_cfg
++        loader._host_allocator = FakeStorage().host_allocate
++        loader._host_layers = tp3_cfg.host_expert_layers
++        loader._global_hot_cache = {}
++        loader.load_linear_group = lambda *a, **kw: SimpleNamespace()
++        loader.load_attention_output = lambda *a, **kw: SimpleNamespace()
++        loader.load_tensor = lambda *a, **kw: torch.zeros(4)
++        loader.load_padded_tensor = lambda *a, **kw: torch.zeros(4)
++        loader.load_linear = lambda *a, **kw: SimpleNamespace()
++        loader._sources = {}
++        loader.engram_full_projection = False
++        return loader
++
++    # Full-hot (hot_experts == 384 >= count=4): bypasses mixed_allocate and hot_map!
++    monkeypatch.delenv("FLARE_DS41_EXL3_HOT_LAYERS", raising=False)
++    full_loader = _make_exl3_loader(TP3Config(host_expert_layers=frozenset({20}), hot_experts=384))
++    lw = full_loader.load_layer(20)
++    assert lw.experts.hot_map is None and lw.experts.hot_rows is None
++    assert exl3_calls[-1][1] is None and exl3_calls[-1][2] is None
++
++    # Disallow FLARE_DS41_EXL3_HOT_LAYERS combined with global_hot_budget=True!
++    (tmp_path / "expert-routes-rank0-layer20.json").write_text(json.dumps({"counts": [10, 8, 5, 1]}))
++    monkeypatch.setenv("FLARE_DS41_EXL3_HOT_LAYERS", "20:2")
++    conflict_loader = _make_exl3_loader(
++        TP3Config(
++            host_expert_layers=frozenset({20}),
++            hot_experts=2,
++            merged_bank=True,
++            expert_counts_dir=tmp_path,
++            global_hot_budget=True,
++        )
++    )
++    with pytest.raises(ValueError, match="FLARE_DS41_EXL3_HOT_LAYERS cannot be combined with global_hot_budget=True"):
++        conflict_loader.load_layer(20)
++
++
++# ---------------------------------------------------------------------------
++# P2-8: BRRR decoder.cu spin_trap in PUSH_V2==2, SPIN_NS > 0 guard, NaN score zeroing
++# ---------------------------------------------------------------------------
++
++def test_brrr_decoder_cu_spin_trap_nanosleep_guard_and_nan_route_score():
++    cu_path = Path(__file__).resolve().parents[2] / "brrr" / "kernels" / "decoder.cu"
++    src = cu_path.read_text()
++
++    # 1. Every __nanosleep(SPIN_NS) must be gated by `if constexpr (SPIN_NS > 0)`.
++    for lineno, line in enumerate(src.splitlines(), 1):
++        if "__nanosleep(SPIN_NS)" in line:
++            assert "if constexpr (SPIN_NS > 0)" in line, f"unguarded __nanosleep(SPIN_NS) at decoder.cu:{lineno}: {line}"
++
++    # 2. reduce4 under BRRR_PUSH_V2 == 2 has BRRR_SPIN_TRAP poll counter + spin_trap call.
++    push_v2_section = src.split("#if BRRR_PUSH_V2 == 2", 1)[1].split("#else", 1)[0]
++    assert "#if BRRR_SPIN_TRAP" in push_v2_section
++    assert "SPIN_TRAP_POLLS" in push_v2_section
++    assert 'spin_trap("push_v2 payload"' in push_v2_section
++
++    # 3. job_route zeroes NaN score[i] before computing key[i].
++    route_section = src.split("__device__ void job_route(", 1)[1].split("select_topk(", 1)[0]
++    idx_score = route_section.index("score[i] = sqrtf(")
++    idx_zero = route_section.index("if (!(score[i] == score[i])) score[i] = 0.0f;")
++    idx_key = route_section.index("key[i] = score[i] +")
++    assert idx_score < idx_zero < idx_key
++
++
++def test_fused_mhc_allreduce_passes_cluster_size_and_falls_back_to_cs1_on_188_sms(monkeypatch):
++    from hyperflare_recipes.components import mhc_overlap
++    from b12x.norm.mhc import _split_lagged
++
++    # Simulate RTX PRO 6000 Blackwell (SM120, 188 SMs) strictly on CPU.
++    fake_dev = torch.device("cuda", 0)
++    monkeypatch.setattr(
++        torch.cuda,
++        "get_device_capability",
++        lambda dev=None: (12, 0),
++    )
++    monkeypatch.setattr(
++        torch.cuda,
++        "get_device_properties",
++        lambda dev=None: SimpleNamespace(major=12, minor=0, multi_processor_count=188),
++    )
++
++    state = SimpleNamespace(
++        eager_tables=(1,),
++        eager_buffer_bytes=16 << 20,
++        plain_payload_ready_region_packs=1 << 20,
++    )
++    channel = SimpleNamespace(
++        _ext=SimpleNamespace(_state=lambda ptr: state),
++        _ptr=1,
++        world_size=3,
++        max_size=16 << 20,
++        device=fake_dev,
++    )
++    runtime = SimpleNamespace(
++        algorithm="oneshot",
++        single_channel=True,
++        for_stream=lambda: channel,
++        world_size=3,
++        rank=0,
++        max_size=16 << 20,
++        device=fake_dev,
++    )
++
++    # Explicit oversubscribed cluster_size=4 at M=48 (192 > 188) is rejected statically,
++    # while PR #158 default 4/1 sizing admits all M <= 128 on 188 SMs.
++    assert _split_lagged.supports_cluster_allreduce_post_y_norm(
++        fake_dev, 48, 5120, torch.bfloat16, 3, cluster_size=4
++    ) is False
++    assert _split_lagged.supports_cluster_allreduce_post_y_norm(
++        fake_dev, 96, 5120, torch.bfloat16, 3
++    ) is True
++
++    # Under PR #158 4/1 AllReduce cluster sizing, ALL TP3 verify widths stay fused and resident.
++    expected_cs = {1: 4, 4: 4, 6: 1, 16: 1, 24: 1, 32: 1, 47: 1, 48: 1, 64: 1, 96: 1, 128: 1}
++    for tokens, want_cs in expected_cs.items():
++        got = mhc_overlap._resolve_fused_mhc_cluster_size(
++            runtime, tokens, 5120, torch.bfloat16, device=fake_dev
++        )
++        assert got == want_cs, f"tokens={tokens}: expected cs={want_cs}, got {got}"
++        assert mhc_overlap.supports_fused_mhc_allreduce(
++            runtime, tokens, 5120, torch.bfloat16, device=fake_dev
++        ) is True
++
++    # Backwards-compatibility fallback when cluster_allreduce_cluster_size is absent (8/4/1):
++    # M=48 prefers cs=4 (192 > 188) and falls back cleanly to cs=1.
++    with monkeypatch.context() as mp:
++        mp.setattr(_split_lagged, "cluster_allreduce_cluster_size", None, raising=False)
++        assert mhc_overlap._resolve_fused_mhc_cluster_size(
++            runtime, 48, 5120, torch.bfloat16, device=fake_dev
++        ) == 1
++        assert mhc_overlap._resolve_fused_mhc_cluster_size(
++            runtime, 47, 5120, torch.bfloat16, device=fake_dev
++        ) == 4
++
 diff --git a/tests/recipes/test_deepseek41_woa_single.py b/tests/recipes/test_deepseek41_woa_single.py
 new file mode 100644
 index 0000000..abd12aa
@@ -71828,7 +73179,7 @@ index 0000000..52a8ae4
 \ No newline at end of file
 diff --git a/tp3-tools/release/export.sh b/tp3-tools/release/export.sh
 new file mode 100755
-index 0000000..828c943
+index 0000000..0370cc9
 --- /dev/null
 +++ b/tp3-tools/release/export.sh
 @@ -0,0 +1,345 @@

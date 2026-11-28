@@ -1,8 +1,8 @@
 #!/bin/bash
-# Export the DS41 TP3 Wave 15.1 package from a checkpoint view (make_checkpoint_view.sh). Run with the flare-core
+# Export the DS41 TP3 Wave 15.2 package from a checkpoint view (make_checkpoint_view.sh). Run with the flare-core
 # .venv (uv sync --locked --extra prepare), patched hyperflare-recipes, and B12X_OVERLAY pointing to patched flashinfer
 # (EXPORT.md steps 3-5; Hyperflare's torch/Triton fixes are applied in memory by ignition.runtime_patches). The defaults
-# reproduce the Wave 15.1 release package gb202-tp3-202611281539 except the steering sidecar, which you pass with
+# reproduce the Wave 15.2 release package gb202-tp3-202611282136 except the steering sidecar, which you pass with
 # STEERING= (download: EXPORT.md step 4). The DS41 recipe settings are recorded in the package's tp3-config.json.
 #   CKPT     checkpoint view directory (required; the directory name becomes the model name, default view: ds41-1017-engram-fp8)
 #   B12X_OVERLAY  b12x overlay directory with b12x_tree symlinked to flashinfer/flashinfer/experimental/b12x and the
@@ -97,8 +97,8 @@
 #   FLARE_EXPORT_TUNE_ONLY=1  stop after kernel tuning (no package): a warm-up before a cold-cache export
 #   FLARE_DS41_VISION_STAGE 1 (default) = vision tower in host RAM, weights staged through VRAM slots per block
 #   GPUS     default 0,1,2
-# A cold tuning cache needs more free VRAM than serving. If tuning runs out of memory, export once with HOT=300,
-# then export the target. The second export reuses the shared tuning cache.
+# A cold tuning cache needs more free VRAM than serving. On a cold cache, run HOT=300 FLARE_EXPORT_TUNE_ONLY=1 first,
+# then export HOT=375 with TUNING_MARGIN_MIB=384. The second export reuses the shared tuning cache (~7 min).
 set -euo pipefail
 : "${CKPT:?set CKPT to the checkpoint view directory}"
 HERE=$(dirname "$(readlink -f "$0")")

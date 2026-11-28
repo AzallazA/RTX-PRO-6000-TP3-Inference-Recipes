@@ -1,8 +1,8 @@
-# Exporting & Serving the DS41 TP3 2026-11-28 (Wave 15.1) Package
+# Exporting & Serving the DS41 TP3 2026-11-28.1 (Wave 15.2) Package
 
-This release uses the **Wave 15.1 Hyperflare stack**:
-- **Runtime / Ignition:** [`AzallazA/hyperflare-inference@v0.4.1-tp3-20261128`](https://github.com/AzallazA/hyperflare-inference/releases/tag/v0.4.1-tp3-20261128) (`7eecfda6`, includes prebuilt **`flare-linux-amd64.tgz`** + `SHA256SUMS.txt`).
-- **Kernels (`b12x`):** [`AzallazA/flashinfer@tp3-20261128`](https://github.com/AzallazA/flashinfer/releases/tag/tp3-20261128) (`9b87317d`) — or apply `tp3-patches/b12x-tp3-20261128.patch` to `local-inference-lab/flashinfer @ 0d48af53`.
+This release uses the **Wave 15.2 Hyperflare stack** (including upstream SM120 deadlock/perf PRs `flashinfer#154/#155/#158` + `hyperflare#572` and Wave 15.2 hardening):
+- **Runtime / Ignition:** [`AzallazA/hyperflare-inference@v0.4.1-tp3-20261128.1`](https://github.com/AzallazA/hyperflare-inference/releases/tag/v0.4.1-tp3-20261128.1) (`3b0f3d5b`, includes prebuilt **`flare-linux-amd64.tgz`** + `SHA256SUMS.txt`).
+- **Kernels (`b12x`):** [`AzallazA/flashinfer@tp3-20261128.1`](https://github.com/AzallazA/flashinfer/releases/tag/tp3-20261128.1) (`16761645`) — or apply `tp3-patches/b12x-tp3-20261128.patch` to `local-inference-lab/flashinfer @ 0d48af53`.
 - **Recipes / BRRR:** `local-inference-lab/hyperflare-recipes @ 39c157a4` + `tp3-patches/hyperflare-recipes-tp3-20261128.patch`.
 
 ## 1. Requirements
@@ -22,44 +22,44 @@ ulimit -l   # must print "unlimited"
 
 ### Option A — Prebuilt Binary Tarball (Fastest)
 
-Download `flare-linux-amd64.tgz` and `SHA256SUMS.txt` from [AzallazA/hyperflare-inference@v0.4.1-tp3-20261128](https://github.com/AzallazA/hyperflare-inference/releases/tag/v0.4.1-tp3-20261128):
+Download `flare-linux-amd64.tgz` and `SHA256SUMS.txt` from [AzallazA/hyperflare-inference@v0.4.1-tp3-20261128.1](https://github.com/AzallazA/hyperflare-inference/releases/tag/v0.4.1-tp3-20261128.1):
 
 ```bash
 mkdir -p flare-bin && cd flare-bin
-curl -LO https://github.com/AzallazA/hyperflare-inference/releases/download/v0.4.1-tp3-20261128/flare-linux-amd64.tgz
-curl -LO https://github.com/AzallazA/hyperflare-inference/releases/download/v0.4.1-tp3-20261128/SHA256SUMS.txt
+curl -LO https://github.com/AzallazA/hyperflare-inference/releases/download/v0.4.1-tp3-20261128.1/flare-linux-amd64.tgz
+curl -LO https://github.com/AzallazA/hyperflare-inference/releases/download/v0.4.1-tp3-20261128.1/SHA256SUMS.txt
 sha256sum -c --ignore-missing SHA256SUMS.txt
 tar -xzf flare-linux-amd64.tgz
-./flare --help
+./flare/flare --help
 cd ..
 ```
 
 ### Option B — Build `flare` from Source
 
 ```bash
-git clone --branch v0.4.1-tp3-20261128 --depth 1 https://github.com/AzallazA/hyperflare-inference.git flare-core
+git clone --branch v0.4.1-tp3-20261128.1 --depth 1 https://github.com/AzallazA/hyperflare-inference.git flare-core
 cargo build --locked --release --manifest-path flare-core/flare-cli/Cargo.toml
 # Binary: flare-core/flare-cli/target/release/flare
 ```
 
 ## 3. Set Up Export Environment (Ignition, Heliopause, Recipes, and `b12x` Overlay)
 
-Exporting a package requires Python + Ignition + the `flare_heliopause` extension (with SHA-256 `CUmodule` cubin deduplication) from `flare-core`, plus patched `hyperflare-recipes` and `flashinfer`:
+Exporting a package requires Python + Ignition + the `flare_heliopause` extension (with ELF-guarded SHA-256 `CUmodule` cubin deduplication) from `flare-core`, plus patched `hyperflare-recipes` and `flashinfer`:
 
 ```bash
 RECIPE_DIR=/path/to/this-folder
 mkdir -p ds41-tp3-20261128 && cd ds41-tp3-20261128
 
 # 1. Runtime / Ignition + Heliopause source (skip if cloned in Option B)
-git clone --branch v0.4.1-tp3-20261128 --depth 1 https://github.com/AzallazA/hyperflare-inference.git flare-core
+git clone --branch v0.4.1-tp3-20261128.1 --depth 1 https://github.com/AzallazA/hyperflare-inference.git flare-core
 
-# 2. Upstream hyperflare-recipes @ 39c157a4 + Wave 15.1 TP3 patch
+# 2. Upstream hyperflare-recipes @ 39c157a4 + Wave 15.2 TP3 patch
 git clone https://github.com/local-inference-lab/hyperflare-recipes.git hyperflare-recipes
 git -C hyperflare-recipes checkout 39c157a4
 git -C hyperflare-recipes apply "$RECIPE_DIR/tp3-patches/hyperflare-recipes-tp3-20261128.patch"
 
-# 3. FlashInfer / b12x (either clone AzallazA/flashinfer@tp3-20261128 OR apply patch to upstream 0d48af53)
-git clone --branch tp3-20261128 --depth 1 https://github.com/AzallazA/flashinfer.git flashinfer
+# 3. FlashInfer / b12x (either clone AzallazA/flashinfer@tp3-20261128.1 OR apply patch to upstream 0d48af53)
+git clone --branch tp3-20261128.1 --depth 1 https://github.com/AzallazA/flashinfer.git flashinfer
 # Equivalent patch workflow:
 #   git clone https://github.com/local-inference-lab/flashinfer.git flashinfer
 #   git -C flashinfer checkout 0d48af53
@@ -105,13 +105,16 @@ export B12X_OVERLAY="$PWD/b12x-overlay"
 export PYTHONPATH="$PWD/flare-core:$PWD/hyperflare-recipes"
 export IGNITION_PYTHON="$PWD/flare-core/.venv/bin/python"
 
-# Default Wave 15.1 Speed Build (HOT=375, ~2.43M KV tokens, 97.7% parked experts in VRAM):
+# Phase A (cold tuning cache only — run once to populate the shared b12x tuning cache safely with plenty of VRAM):
+#   ... same env below with HOT=300 FLARE_EXPORT_TUNE_ONLY=1 ... bash "$RECIPE_DIR/export.sh"
+
+# Default Wave 15.2 Speed Build (HOT=375, ~2.41M-2.43M KV tokens, 97.7% parked experts in VRAM):
 CKPT=/path/to/views/ds41-1017-engram-fp8 \
 STEERING=/path/to/warmind-v1.1-orth4c-steering.safetensors \
 STEERING_PLAIN_ID=1 \
 GPUS=0,1,2 MAXC=16 PREFILL=7680 \
 ROW_SHARD_PREFILL=1 ROW_SHARD_ATTENTION=1 ZERO_REP_ATTENTION=1 \
-MOE_RESERVE_SMS=4 GLOBAL_HOT_BUDGET=1 HOT=375 \
+MOE_RESERVE_SMS=4 GLOBAL_HOT_BUDGET=1 HOT=375 TUNING_MARGIN_MIB=384 \
 DRAFTS=5 COPY_VERIFY="1x16,2x16,4x16" \
 A16_QKV=0 FLAT_POOL=1 ENGRAM_SIDE=1,14 \
 MLA_SPLITS="18:10,37:5,48:4,62:3,94:2,96:4" \
@@ -122,7 +125,9 @@ FLARE_EXPORT_FORWARD_WORKERS=9 FLARE_EXPORT_FORWARD_WORKER_GIB=16 FLARE_EXPORT_F
 bash "$RECIPE_DIR/export.sh"
 ```
 
-> **Higher-KV / Desktop Variant (`5.06M` KV tokens):** Change only `HOT=375` → `HOT=355`. On a cold tuning cache, export once with `HOT=300` (or `FLARE_EXPORT_TUNE_ONLY=1`) if tuning runs tight on VRAM, then re-run at `HOT=375` — the second export reuses the tuning cache (~7 min total). Omit `STEERING=...` to export a plain unsteered package.
+> **Note on `TUNING_MARGIN_MIB=384` at `HOT=375`:** With `HOT=375`, ~`1.14 GiB` of VRAM remains free before kernel tuning, so passing `TUNING_MARGIN_MIB=384` keeps ~`757 MiB` of tuning scratch available instead of hitting the default `1.5 GiB` margin. On a cold tuning cache, warm the cache first with `HOT=300 FLARE_EXPORT_TUNE_ONLY=1`, then run the `HOT=375 TUNING_MARGIN_MIB=384` export (100% cache hit, ~7 min).
+>
+> **Higher-KV / Desktop Variant (`5.06M` KV tokens):** Change only `HOT=375` → `HOT=355` (no `TUNING_MARGIN_MIB` override needed). Omit `STEERING=...` to export a plain unsteered package.
 
 ## 6. Serve
 
