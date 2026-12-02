@@ -1,0 +1,88 @@
+# Versions used for the Hyperflare-tp3-20261201 (Wave 21.1) build and measurements (README.md).
+
+NVIDIA driver            615.71.09
+CUDA toolkit             13.3 (/usr/local/cuda -> /usr/local/cuda-13.3); any driver supporting CUDA 13.1+ works
+Python (.venv)           3.12.13 (uv-managed)
+torch                    2.14.1+cu132
+triton                   3.8.0
+nvidia-cutlass-dsl       4.7.1
+flashinfer-python        0.7.1 (overlaid by b12x-overlay from AzallazA/flashinfer @ tp3-20261201)
+safetensors              0.8.0
+rustc / cargo            1.97.0 (2d8144b78)
+uv                       0.11.29
+
+Repositories (Wave 21.1 / 2026-12-01):
+  hyperflare-inference   https://github.com/AzallazA/hyperflare-inference @ 6a42129c
+                         (branch tp3-20261201, tag v0.5.0-tp3-20261201)
+                         based on NVIDIA/hyperflare-inference main @ 0a8c20f4 (v0.5.0+) + Wave 16-21.1 ports:
+                         CU_GRAPH_NODE_TYPE_BATCH_MEM_OP (node type 12) capture/relocation/instantiation,
+                         lazy prefill/vision CUDA graph LRU cache (3 cached, 66 MiB SM120 reserve cap),
+                         alias_plane() >=largest/2 latent planes (2.5x-4.2x shared snapshots on DS41),
+                         TerminalPrefill pipelining, zero-eviction snapshot quote fast path, cached SurplusTable,
+                         4th prefill context stratum (>=131K), #641/#644/#645/#646/#647/#655/#656 + #628 final delta,
+                         cold-boot 1-shot snapshot discovery (#655), NVML OnceLock FD-leak fix, real release_page_cache,
+                         completion-before-survival rank diagnostics, overlapped Engram table load, MappedHost direct read,
+                         99x per-graph cuCtxSynchronize removal, SM120-aligned packed speculative shapes
+  flashinfer (b12x)      https://github.com/AzallazA/flashinfer @ 82a871c0
+                         (branch b12x-tp3-20261201, tag tp3-20261201; includes Wave 21.1 all-warp SM120 PCIe
+                          producer/consumer system-scope coherence fences across DCP/OneShot/TwoShot/RuntimeGather,
+                          #191 inline 1-bit CSF zero-STS staging, #193/#194/#196 final/#197/#198 WAR fences,
+                          world=3 1-hop dual-peer DMA RS/AG + use_memop sync + local dma_sm_copy,
+                          MultiQueryFusedMXFP4 evict_k L2 fix + hoisted quad-reduce + carry_cap=1112,
+                          MultiQueryHierarchicalMXFP4 alignment guard, vectorized _TensorCorePagedScore,
+                          W4A8 MoE persistent mbarrier ring + ping-pong claim, expanded wo_projection autotuning,
+                          register-direct MLA merge S<=4, DSV4.1 H24/io_mg sentinel skip + SWA v4 QK;
+                          also tp3-patches/b12x-tp3-20261201.patch over local-inference-lab/flashinfer @ 0d48af53)
+  hyperflare-recipes     https://github.com/local-inference-lab/hyperflare-recipes @ 39c157a4
+                         + tp3-patches/hyperflare-recipes-tp3-20261201.patch (head c88ddb0)
+                         (Wave 20 + 21: WARMIND 1.3 DUO single-launch Triton steering + steered fused-mHC,
+                          V1-V9 lossless VRAM reclaims shrinking pool0 1,426 -> 984 MiB & 0.00 MiB Rank 2 asymmetry,
+                          BRRR ALL_RESIDENT + post-J_ROUTE SH1_EARLY=1 + BR1-BR4 SM120 kernels,
+                          zero-copy split-SWA H24 + fused verify/draft write, decode Engram AG + Markov R16 + cache hints,
+                          DSpark tail overlap + (16,64) packed anchor + 8448 prefill bucket, #105/#111/#112/#115/#117)
+
+Prebuilt release binary  flare-linux-amd64.tgz (14,282,831 bytes, packaged via packaging/archive.py):
+                         sha256 92700950b6b8051b478e622fa8a8238724f8cf48206e25327412bfcd1b9e9f44
+flare binary             built from hyperflare-inference @ 6a42129c (34,461,408 bytes, rustc 1.97.0):
+                         sha256 2b280223badd209d2103d0a2cf36d717e4717230d00f14df626665d1e28b4421
+flare_heliopause ext     sha256 8959820d4e1cd3a4f9b113de4fd0dd9f355d6534877696d489e8775a1b7fa87f
+
+Patches (verified via git apply --check on clean upstream bases):
+  b12x-tp3-20261201.patch                sha256 9046c0f6580f4acd68dbb8f1abf5143d7f66bdc26d09f3005b4e3a4af019741e
+  hyperflare-recipes-tp3-20261201.patch  sha256 6278f076f2517e8b0b60af2673313b8dd7a1e79c4b6a99a2a1ed436b9e334304
+
+Package (default all-resident HOT=384)  ds41-1017-engram-fp8@gb202-tp3-202612020001
+                         (384/384 experts resident across all 40 layers, 0 parked; WARMIND 1.3 DUO steering, scale=0 default)
+  model.safetensors      12,429,337 bytes, sha256 f50a5f0f89e41c45db77ae1f9e6b6026437a02b8a5d9e5528d79ad2f8732811e
+  exported with          HOT=384 GLOBAL_HOT_BUDGET=0 PREFILL=18432 SKIP_SUFFIX=18432
+                         FLARE_DS41_PREFILL_GRAPHS=128,256,512,768,1536,2304,3072,4608,6144,8448,9216,12288,15360,18432
+                         ROW_SHARD_PREFILL=1 ROW_SHARD_ATTENTION=1 ZERO_REP_ATTENTION=1
+                         MOE_RESERVE_SMS=0 B12X_PCIE_DMA_MEMOP_SYNC=1 B12X_MOE_W4A8_PDL=0 B12X_MOE_W4A8_P1_N128=0
+                         TUNING_MARGIN_MIB=128 FLARE_EXPORT_FORWARD_WORKER_VRAM_MIB=768
+                         MAXC=16 DRAFTS=5 DRAFT_HEAD_QUANT=nvfp4 PARK=""
+                         ENGRAM_PROJECTION_GATHER=1 PREFILL_STRIDED_FFN_A=1 KV_RANK_MAJOR_OUT=1 MLA_H24_PREFILL_V2=1
+                         VOCAB_FUSED_SUMMARY=1 SPLIT_SWA_H24=1 FUSE_WINDOW_WRITER=1
+                         BRRR_ALL_RESIDENT=1 BRRR_SH1_EARLY=1 BRRR_R1_M_THRESH=3 BRRR_WOB_KS24_MAXM=96
+                         BRRR_PUSH_V2=2 BRRR_SPIN_NS=0 STEERING=<warmind-v1.1> STEERING_PLAIN_ID=1
+  VRAM / symmetry        Resident model tensors 91.269 GiB/rank; Core fixed mappings 94,414.00 MiB on ALL 3 ranks
+                         (0.00 MiB rank asymmetry!); Graph capture pool (pool0) 984.00 MiB (-442 MiB vs Wave 19);
+                         PeerStorage.owned 104.00 MiB
+  KV tokens / snapshots  2,374,656 served (18,552 KV pages, 6.1 GiB KV, 564 shared snapshot slots; 92.60 GiB/GPU loaded);
+                         serve.sh defaults: MAXC=16, BUDGET=64, ALPHA=1.0, PREFIX_CACHE=12G, STACK_LIMIT=32, HEADROOM_MIB=16
+  graphs / kernels       119 graphs (20 lazy, 3 cached / 66 MiB reserve); 5,921 kernels in 3,562 modules (239.07 MiB cubin);
+                         17,235 kernels prepared at startup in 0.6s (largest kernel stack 32 B)
+
+Checkpoint               deepseek-ai/DeepSeek-V4.1-Flash-1017 @ 1bae0e1088993b9b82de08f59de5be5a34e42170, all 48 shards (MIT)
+Steering sidecar         jcartu/WARMIND-1017-Steering-Sidecar @ 1bf69d8f31e84ac08deaa6d15eb18a22137e305f,
+                         warmind-v1.1-orth4c-steering.safetensors, 684,060 bytes,
+                         sha256 68551f9b8deca315d0c23f31519f69e240d0d4bf0459676add70762635d86a2d (MIT)
+                         (executed via Wave 21 WARMIND 1.3 DUO single-launch Triton steering + steered fused-mHC + BRRR)
+Expert order             expert-order/ (blended code and prose route counts, 40 layers; sha256 tag 5e1603a7b404;
+                         used when overriding HOT < 384)
+
+GPU settings             3 x RTX PRO 6000 Blackwell Workstation Edition, 450 W PL, ECC off, persistence mode on,
+                         memory clocks unlocked, PCIe ACS OFF; boot nvoc at GDM-safe +75/+6000, post-GDM two-step
+                         P5-safe nvoc (-p 75 -c 1200,2850 -> -p 75 -c 1200,2850 -o 900 -m 6000; 0 Xids)
+Host                     AMD Ryzen Threadripper PRO 7965WX (24-core, Zen 4 MONITORX/MWAITX active), 256 GB DDR5-6000 (8 channels)
+Benchmarks               llm-decode-bench v0.9.2 + tetristest.py + 4x2048 greedy coding + 5x2K coding peak +
+                         6-case NIAH + 4x95K MQ-NIAH + Dense-Number Exact-Recall Sentinel + extended C=16 coherence soak
