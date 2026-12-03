@@ -1,0 +1,593 @@
+diff --git a/hyperflare_recipes/recipes/deepseek41/bootstrap.py b/hyperflare_recipes/recipes/deepseek41/bootstrap.py
+index 2ea80b7c..e3dfb9b5 100644
+--- a/hyperflare_recipes/recipes/deepseek41/bootstrap.py
++++ b/hyperflare_recipes/recipes/deepseek41/bootstrap.py
+@@ -386,6 +386,8 @@ class PreparationConfig(BasePreparationConfig):
+         allowed = set(ladder)
+         if self.prefill_chunk_size % 768 == 0:
+             allowed.update(range(768, self.prefill_chunk_size + 1, 768))
++        if self.prefill_chunk_size % 512 == 0:
++            allowed.update(range(512, self.prefill_chunk_size + 1, 512))
+         if not set(kept) <= allowed or kept[-1] != self.prefill_chunk_size:
+             raise ValueError(f"FLARE_DS41_PREFILL_GRAPHS {','.join(map(str, kept))}: must be a subset of the prefill "
+                              f"ladder {','.join(map(str, ladder))} ending at the chunk {self.prefill_chunk_size}")
+diff --git a/hyperflare_recipes/recipes/deepseek41/decoder.py b/hyperflare_recipes/recipes/deepseek41/decoder.py
+index 2a5c18f9..717c4a30 100644
+--- a/hyperflare_recipes/recipes/deepseek41/decoder.py
++++ b/hyperflare_recipes/recipes/deepseek41/decoder.py
+@@ -2038,6 +2038,8 @@ class PreparedLayer:
+                 encoded=ffn_shared_encoded,
+                 strided_a=bool(self._strided_ffn_a_requested and shared_native_strided_a))
+             self.concurrent_shared = None
++            from .exl3 import merges
++            self.exl3_merge_epilogue = bool(exl3 and merges.MERGE_EPILOGUE and not self.probe.enabled)
+             if shared_overlap_active:
+                 from hyperflare_recipes.components import side_streams
+ 
+@@ -2208,6 +2210,8 @@ class PreparedLayer:
+                 workspace=workspace, router_plan=self.router.plan,
+                 **({} if exl3 else {"reserve_sms": reserve_sms}))
+             self.exl3_mask_padding = exl3
++            from .exl3 import merges
++            self.exl3_merge_epilogue = bool(exl3 and merges.MERGE_EPILOGUE and not self.probe.enabled)
+             shared_scratch = s.shared.rows(h)
+             self.shared = PreparedMLP(ffn_hc_scratch.normalized, weights.experts.shared, shared_scratch.gate_up,
+                 shared_scratch.intermediate, shared_scratch.output, session=session, name=name + ".shared",
+@@ -2740,6 +2744,14 @@ class PreparedLayer:
+             if steering is not None:
+                 return _ret(add_steered_shared(routed, shared, steering, half_scale), route_ids)
+             return _ret(routed + shared, route_ids)
++        if getattr(self, "exl3_merge_epilogue", False):
++            shared = self.shared(vals_full_bf16)
++            if steering is not None:
++                shared = steer_shared_expert(shared, steering, half_scale)
++            routed = self.experts(vals_full_bf16, route_ids, route_weights,
++                                  router_logits=None, selected_logits=None, image_mask=None,
++                                  after=shared, add_after=True)
++            return _ret(routed, route_ids)
+         routed = _call_experts(vals_full_bf16, route_ids, route_weights,
+                                router_logits=None, selected_logits=None, image_mask=None)
+         if steering is None and getattr(self.shared, "supports_residual", False):
+@@ -4315,15 +4327,24 @@ class PreparedLayer:
+             else:
+                 ids_a = route_a.ids
+             pos_a = {"positions": metadata.positions[:h]} if getattr(self, "exl3_mask_padding", False) else {}
+-            routed_a = self.experts(norm_a, ids_a, route_a.weights, router_logits=logits_a,
+-                selected_logits=route_a.selected_logits, image_mask=mask_a, **pos_a)
+-            if steering is None and h_pad == h and getattr(self.shared, "supports_residual", False):
+-                partial_a = self.shared(norm_a, residual=routed_a)
+-            else:
++            if getattr(self, "exl3_merge_epilogue", False):
+                 shared_a = self.shared(norm_a)
+                 if steering is not None:
+                     shared_a = steer_shared_expert(shared_a, steering, token_scale[:h])
+-                partial_a = _add_and_pad_rows(routed_a, shared_a, h_pad)
++                summed_a = self.experts(norm_a, ids_a, route_a.weights, router_logits=logits_a,
++                    selected_logits=route_a.selected_logits, image_mask=mask_a,
++                    after=shared_a, add_after=True, **pos_a)
++                partial_a = _pad_rows(summed_a, h_pad)
++            else:
++                routed_a = self.experts(norm_a, ids_a, route_a.weights, router_logits=logits_a,
++                    selected_logits=route_a.selected_logits, image_mask=mask_a, **pos_a)
++                if steering is None and h_pad == h and getattr(self.shared, "supports_residual", False):
++                    partial_a = self.shared(norm_a, residual=routed_a)
++                else:
++                    shared_a = self.shared(norm_a)
++                    if steering is not None:
++                        shared_a = steer_shared_expert(shared_a, steering, token_scale[:h])
++                    partial_a = _add_and_pad_rows(routed_a, shared_a, h_pad)
+             att_b_raw = self.cr_att_1.finish(p_att_b, partial_a)
+             att_b = _unpad_rows(att_b_raw, h)
+ 
+@@ -4346,15 +4367,24 @@ class PreparedLayer:
+             else:
+                 ids_b = route_b.ids
+             pos_b = {"positions": metadata.positions[h:]} if getattr(self, "exl3_mask_padding", False) else {}
+-            routed_b = self.experts(norm_b, ids_b, route_b.weights, router_logits=logits_b,
+-                selected_logits=route_b.selected_logits, image_mask=mask_b, **pos_b)
+-            if steering is None and h_pad == h and getattr(self.shared, "supports_residual", False):
+-                partial_b = self.shared(norm_b, residual=routed_b)
+-            else:
++            if getattr(self, "exl3_merge_epilogue", False):
+                 shared_b = self.shared(norm_b)
+                 if steering is not None:
+                     shared_b = steer_shared_expert(shared_b, steering, token_scale[h:])
+-                partial_b = _add_and_pad_rows(routed_b, shared_b, h_pad)
++                summed_b = self.experts(norm_b, ids_b, route_b.weights, router_logits=logits_b,
++                    selected_logits=route_b.selected_logits, image_mask=mask_b,
++                    after=shared_b, add_after=True, **pos_b)
++                partial_b = _pad_rows(summed_b, h_pad)
++            else:
++                routed_b = self.experts(norm_b, ids_b, route_b.weights, router_logits=logits_b,
++                    selected_logits=route_b.selected_logits, image_mask=mask_b, **pos_b)
++                if steering is None and h_pad == h and getattr(self.shared, "supports_residual", False):
++                    partial_b = self.shared(norm_b, residual=routed_b)
++                else:
++                    shared_b = self.shared(norm_b)
++                    if steering is not None:
++                        shared_b = steer_shared_expert(shared_b, steering, token_scale[h:])
++                    partial_b = _add_and_pad_rows(routed_b, shared_b, h_pad)
+             mlp_a_raw = self.cr_mlp_0.finish(p_mlp_a, partial_b)
+             mlp_a = _unpad_rows(mlp_a_raw, h)
+ 
+@@ -4763,7 +4793,7 @@ class PreparedDecoder:
+                 return self.output_scratch.attention.output.shape[0]
+             return scratch.attention.output.shape[0]
+ 
+-        from .exl3.experts import Exl3Experts
++        from .exl3.experts import Exl3Experts, supports_prefill_overlap as exl3_supports_prefill_overlap
+         active_layers = weights.layers[:decoder_start] if self.encoder_only else weights.layers
+         can_overlap = isinstance(workspace, ScratchArena) and workspace.overlap and mode == "prefill"
+ 
+@@ -4771,8 +4801,9 @@ class PreparedDecoder:
+             experts_cfg = getattr(layer, "experts", None)
+             return isinstance(getattr(experts_cfg, "experts", None), Exl3Experts)
+ 
++        exl3_overlap_ok = exl3_supports_prefill_overlap()
+         layer_pipelined = [
+-            can_overlap and not _is_exl3_layer(active_layers[i])
++            can_overlap and (exl3_overlap_ok or not _is_exl3_layer(active_layers[i]))
+             and _is_dma_runtime(_layer_runtime(i)) and _layer_tokens(i) >= 768 and _layer_tokens(i) % 2 == 0
+             and (((_layer_tokens(i) // 2 + _dma_row_align(_layer_runtime(i), 5120) - 1)
+                   // _dma_row_align(_layer_runtime(i), 5120))
+@@ -4790,7 +4821,7 @@ class PreparedDecoder:
+             and row_shard_surfaces(runtime)
+             and world > 1
+             and decoder_start is not None
+-            and not any(_is_exl3_layer(layer) for layer in weights.layers[:decoder_start])
++            and (exl3_overlap_ok or not any(_is_exl3_layer(layer) for layer in weights.layers[:decoder_start]))
+             and encoder_tokens >= 768
+             and encoder_tokens % (2 * world) == 0
+             and (encoder_tokens // (2 * world)) % 128 == 0
+diff --git a/hyperflare_recipes/recipes/deepseek41/engram.py b/hyperflare_recipes/recipes/deepseek41/engram.py
+index e8852fd7..117424dc 100644
+--- a/hyperflare_recipes/recipes/deepseek41/engram.py
++++ b/hyperflare_recipes/recipes/deepseek41/engram.py
+@@ -166,7 +166,7 @@ class Tables:
+     def staged_heads(self) -> int:
+         if self.inputs:
+             return next(iter(self.inputs.values())).hashes.shape[1]
+-        if (not self.packed_fp4 and not self.int4
++        if ((not self.packed_fp4 or self.int4)
+                 and _supports_compact_heads() and self.shard.world_size > 1 and 24 % self.shard.world_size == 0):
+             return 24 // self.shard.world_size
+         return 24
+@@ -227,8 +227,7 @@ class Tables:
+                     dtype=torch.int64, device=device))
+                 compact_heads = (
+                     _supports_compact_heads()
+-                    and not packed
+-                    and not quarter
++                    and (not packed or quarter)
+                     and shard.world_size > 1
+                     and 24 % shard.world_size == 0
+                 )
+@@ -1951,11 +1950,18 @@ class PreparedEngram:
+     def _run_lookup_only(self, anchor, count, gathered, barrier_input, barrier_output, local):
+         lookup, wait = self.lookup, self.lookup.wait
+         if self.compact_lookup:
+-            from ignition.components.engram import _lookup_compact
++            if self.int4_lookup:
++                from .exl3.engram_lookup import staged_engram_int4
++
++                staged_engram_int4(anchor, lookup.weights, lookup.scales, lookup.hashes, count, local,
++                                   wait.timings.timestamps, wait.timings.frame, barrier_input, barrier_output,
++                                   wait.interval, wait.handle, lookup.handle)
++            else:
++                from ignition.components.engram import _lookup_compact
+ 
+-            _lookup_compact(anchor, lookup.weights, lookup.scales, lookup.hashes, count, local,
+-                            wait.timings.timestamps, wait.timings.frame, barrier_input, barrier_output,
+-                            wait.interval, wait.handle, lookup.table_rows, lookup.handle)
++                _lookup_compact(anchor, lookup.weights, lookup.scales, lookup.hashes, count, local,
++                                wait.timings.timestamps, wait.timings.frame, barrier_input, barrier_output,
++                                wait.interval, wait.handle, lookup.table_rows, lookup.handle)
+         elif self.local_lookup:
+             if self.int4_lookup:
+                 from .exl3.engram_lookup import staged_engram_int4_local
+diff --git a/hyperflare_recipes/recipes/deepseek41/exl3/engram_lookup.py b/hyperflare_recipes/recipes/deepseek41/exl3/engram_lookup.py
+index f326eb63..31e6f1c8 100644
+--- a/hyperflare_recipes/recipes/deepseek41/exl3/engram_lookup.py
++++ b/hyperflare_recipes/recipes/deepseek41/exl3/engram_lookup.py
+@@ -22,21 +22,21 @@ HEADS, WIDTH, ROW_BYTES, SCALE_BYTES = 24, 256, 128, 16
+ 
+ 
+ @triton.jit
+-def _lookup_int4(weight, scales, hashes, num_tokens, out, T: tl.constexpr):
++def _lookup_int4(weight, scales, hashes, num_tokens, out, T: tl.constexpr, STAGED_HEADS: tl.constexpr):
+     t, head = tl.program_id(0), tl.program_id(1)
+     col = tl.arange(0, 256)
+     nt = tl.load(num_tokens)
+     live = (t < nt) & (nt >= 0) & (nt <= T)
+-    row = tl.load(hashes + t.to(tl.int64) * 24 + head, live, -1).to(tl.int64)
++    row = tl.load(hashes + t.to(tl.int64) * STAGED_HEADS + head, live, -1).to(tl.int64)
+     local = live & (row >= 0)
+-    staged = t.to(tl.int64) * 24 + head
++    staged = t.to(tl.int64) * STAGED_HEADS + head
+     byte = tl.load(weight + staged * 128 + (col // 2).to(tl.int64), local, 0x88).to(tl.int32)
+     nib = tl.where(col % 2 == 0, byte & 0xF, (byte >> 4) & 0xF)
+     lo = tl.load(scales + staged * 16 + (col // 32).to(tl.int64) * 2, local, 0).to(tl.int32)
+     hi = tl.load(scales + staged * 16 + (col // 32).to(tl.int64) * 2 + 1, local, 0).to(tl.int32)
+     scale = (lo | (hi << 8)).to(tl.int16).to(tl.float16, bitcast=True).to(tl.float32)
+     result = ((nib - 8).to(tl.float32) * scale).to(tl.bfloat16)
+-    tl.store(out + t.to(tl.int64) * 6144 + head * 256 + col, tl.where(local, result, 0))
++    tl.store(out + t.to(tl.int64) * (STAGED_HEADS * 256) + head * 256 + col, tl.where(local, result, 0))
+ 
+ 
+ @triton.jit
+@@ -61,11 +61,17 @@ def _lookup_int4_local(weight, scales, hashes, num_tokens, rank_ptr, out,
+ 
+ 
+ def lookup_int4(weight, scales, hashes, count, out):
+-    """Expand staged rows; ``hashes`` int64 ``[T, 24]`` (-1 = absent), ``count`` int32/64 ``[1]`` live tokens."""
+-    tokens = hashes.shape[0]
+-    if weight.shape[-1] != ROW_BYTES or scales.shape[-1] != SCALE_BYTES or out.shape[-1] != HEADS * WIDTH:
+-        raise ValueError("int4 Engram lookup needs [rows,128] weights, [rows,16] scales and [tokens,6144] output")
+-    _lookup_int4[(tokens, HEADS, 1)](weight, scales, hashes, count, out, T=tokens, num_warps=4)
++    """Expand staged int4 rows; ``hashes`` int64 ``[T, H]`` (H=24 or compact 24//world, -1 = absent)."""
++    tokens, staged_heads = hashes.shape
++    if (staged_heads <= 0 or HEADS % staged_heads != 0
++            or weight.shape[-1] != ROW_BYTES or scales.shape[-1] != SCALE_BYTES
++            or out.shape[-1] != staged_heads * WIDTH):
++        raise ValueError(
++            f"int4 Engram lookup needs [rows,128] weights, [rows,16] scales and [tokens,{staged_heads * WIDTH}] output"
++        )
++    _lookup_int4[(tokens, staged_heads, 1)](
++        weight, scales, hashes, count, out, T=tokens, STAGED_HEADS=staged_heads, num_warps=4,
++    )
+ 
+ 
+ def lookup_int4_local(weight, scales, hashes, count, rank_tensor, out, world: int):
+@@ -113,22 +119,44 @@ def _staged_engram_int4_local_fake(source, weight, scales, hashes, count, rank_t
+ 
+ 
+ class PreparedEngramLookupInt4:
+-    """``PreparedEngramLookup`` for int4 rows: same inputs, readiness wait and call signature, no b12x plan."""
++    """``PreparedEngramLookup`` for int4 rows (full 24-head or compact 24//world staged heads)."""
+ 
+     int4 = True
+ 
+     def __init__(self, inputs, output, count, *, layer, token_map, geometry, session, name, runtime=None,
+                  coordinator=None):
+         from ignition.components.readiness import PreparedReadinessWait
++        from ignition.preparation.tuning import register_finalizer
+ 
+         tokens = output.shape[0]
+-        self.weights = inputs.weights[:tokens * 24]
+-        self.scales = inputs.scales[:tokens * 24]
++        self.heads = int(inputs.hashes.shape[1])
++        if self.heads <= 0 or HEADS % self.heads != 0 or output.shape[1] != self.heads * WIDTH:
++            raise ValueError(
++                f"int4 Engram lookup output width {output.shape[1]} incompatible with staged heads {self.heads}"
++            )
++        self.weights = inputs.weights[:tokens * self.heads]
++        self.scales = inputs.scales[:tokens * self.heads]
+         self.hashes = inputs.hashes[:tokens]
+         self.count, self.output = count, output
+         self.handle = inputs.ready.cuda_event
+         self.wait = PreparedReadinessWait(inputs.timings, inputs.interval, runtime=runtime, session=session,
+                                          coordinator=coordinator, name=name + ".readiness")
++        device = self.weights.device
++        heads = self.heads
++        out_shape, out_dtype = tuple(output.shape), output.dtype
++
++        def warm():
++            if device.type != "cuda":
++                return
++            dummy_out = torch.empty(out_shape, dtype=out_dtype, device=device)
++            with torch.cuda.device(device):
++                compiled = _lookup_int4.warmup(
++                    self.weights, self.scales, self.hashes, count, dummy_out,
++                    T=tokens, STAGED_HEADS=heads, grid=(tokens, heads, 1), num_warps=4,
++                )
++                compiled._init_handles()
++
++        register_finalizer(session, warm)
+ 
+     def functional(self, *, session):
+         self.output_layout = tuple(self.output.shape), self.output.dtype
+diff --git a/hyperflare_recipes/recipes/deepseek41/exl3/experts.py b/hyperflare_recipes/recipes/deepseek41/exl3/experts.py
+index 30b607ad..e19fe2b8 100644
+--- a/hyperflare_recipes/recipes/deepseek41/exl3/experts.py
++++ b/hyperflare_recipes/recipes/deepseek41/exl3/experts.py
+@@ -51,6 +51,16 @@ def prefill_mode() -> str:
+     return mode
+ 
+ 
++def supports_prefill_overlap() -> bool:
++    """True when EXL3 prefill kernels are safe to overlap with aux-stream DMA collectives.
++
++    In decode-once mode (``FLARE_DS41_EXL3_PREFILL=do``), hot experts run lock-free ``exl3_do``
++    and cold experts run bounded ``PREFILL_GROUPS * PREFILL_GROUP_WIDTH`` (<= 128 SMs on SM120)
++    so aux-stream DMA copy/add kernels cannot deadlock against a full-device cooperative barrier.
++    """
++    return PREFILL_MODE == "do"
++
++
+ def do_job_capacity(routed_rows: int, experts: int) -> int:
+     """Fixed job-table capacity for ``routed_rows`` expert-sorted rows: each expert's rows split into 128-row jobs, so
+     sum(ceil(c_e / 128)) <= ceil(R / 128) + E."""
+@@ -299,6 +309,7 @@ def torch_prep(ids, weights, hidden, num_experts: int, hot_rows: int):
+     """The op's original torch prep (reference for the fused kernel): token_sorted, weight_sorted, hot, cold, x16, acc."""
+     rows, top_k = ids.shape
+     flat = ids.reshape(-1).to(torch.int64)
++    flat = torch.where(flat >= 0, flat, num_experts)
+     order = torch.argsort(flat.to(torch.int16), stable=True)
+     token_sorted = torch.div(order, top_k, rounding_mode="floor")
+     weight_sorted = weights.reshape(-1).index_select(0, order).to(torch.float16)
+@@ -651,6 +662,8 @@ def _moe(handle, hidden, ids, weights, out, limit, add=None, positions=None, *,
+     if MASK_PADDING and positions is not None:
+         live = (positions >= 0).unsqueeze(1).expand(-1, top_k).reshape(-1)
+         flat = torch.where(live, flat, bank.num_experts)
++    # Inactive suffix rows in row-sharded prefill carry router sentinel -1; map to skipped sentinel bin num_experts.
++    flat = torch.where(flat >= 0, flat, bank.num_experts)
+     order = torch.argsort(flat.to(torch.int16), stable=True)
+     token_sorted = torch.div(order, top_k, rounding_mode="floor")
+     weight_sorted = weights.reshape(-1).index_select(0, order).to(torch.float16)
+diff --git a/hyperflare_recipes/recipes/deepseek41/exl3/kernels/merges/exl3_merges.cu b/hyperflare_recipes/recipes/deepseek41/exl3/kernels/merges/exl3_merges.cu
+index 7f7827d5..3dcebd42 100644
+--- a/hyperflare_recipes/recipes/deepseek41/exl3/kernels/merges/exl3_merges.cu
++++ b/hyperflare_recipes/recipes/deepseek41/exl3/kernels/merges/exl3_merges.cu
+@@ -91,14 +91,21 @@ void xmoe_decode_prep_mapped_kernel(const IdT* __restrict__ ids, const MapT* __r
+         else
+         {
+             const int64_t raw = (int64_t) ids[t];
+-            if (map != nullptr)
++            if (raw < 0)
+             {
+-                if (raw < 0 || raw >= map_len) __trap();    // index_select device-asserts on the same input
++                e = bins - 1;                               // inactive router sentinel (<0) -> skipped sentinel bin
++            }
++            else if (map != nullptr)
++            {
++                if (raw >= map_len) __trap();               // index_select device-asserts on out-of-range ids
+                 e = (int) map[raw];
++                if (e < 0 || e >= bins) __trap();
+             }
+             else
++            {
+                 e = (int) raw;
+-            if (e < 0 || e >= bins) __trap();               // the torch path's scatter_add device-asserts on the same input
++                if (e < 0 || e >= bins) __trap();           // the torch path's scatter_add device-asserts on out-of-range
++            }
+         }
+         s_flat[t] = e;
+         atomicAdd(&s_hist[e], 1);
+diff --git a/hyperflare_recipes/recipes/deepseek41/recipe.py b/hyperflare_recipes/recipes/deepseek41/recipe.py
+index 83da24a1..eee45a02 100644
+--- a/hyperflare_recipes/recipes/deepseek41/recipe.py
++++ b/hyperflare_recipes/recipes/deepseek41/recipe.py
+@@ -88,7 +88,7 @@ class DeepSeek41Parameters(RecipeParameters):
+     )
+     # Recipe capability constraints (never CLI flags or manifest entries).
+     vocabulary_parallel_world_sizes: tuple[int, ...] = (2, 3, 4, 6)
+-    row_shard_prefill_world_sizes: tuple[int, ...] = (3, 4)
++    row_shard_prefill_world_sizes: tuple[int, ...] = (2, 3, 4)
+ 
+     def __post_init__(self):
+         if type(self.row_shard_prefill) is not bool:
+diff --git a/hyperflare_recipes/recipes/deepseek41/weights.py b/hyperflare_recipes/recipes/deepseek41/weights.py
+index fe357978..1a64118c 100644
+--- a/hyperflare_recipes/recipes/deepseek41/weights.py
++++ b/hyperflare_recipes/recipes/deepseek41/weights.py
+@@ -446,9 +446,12 @@ def woa_single() -> bool:
+ 
+ 
+ def _retain_wo_scale_rows(config) -> bool:
+-    """Retain WO scale_rows only for EXL3 (PreparedInvRopeOutput) or older b12x without fused inv-RoPE."""
++    """Retain WO scale_rows only when EXL3 MERGE_ROPEQ is on or older b12x lacks fused inv-RoPE."""
+     if getattr(config, "exl3", False):
+-        return True
++        from .exl3 import merges
++
++        if merges.merge_ropeq():
++            return True
+     from b12x.gemm import wo_projection
+ 
+     return not hasattr(wo_projection, "run_inv_rope_out")
+@@ -482,7 +485,7 @@ class DeepSeekWeightLoader(BlockFP8WeightLoader):
+                 row_shard_attention
+                 and shard.world_size > 1
+                 and self.tp3.zero_rep_attention
+-                and not getattr(self.config, "exl3", False)
++                and not _retain_wo_scale_rows(self.config)
+                 and weight_prepack_enabled()
+             )
+             else frozenset()
+@@ -577,18 +580,21 @@ class DeepSeekWeightLoader(BlockFP8WeightLoader):
+         parked = not draft and layer in self._host_layers
+         if parked and self.tp3.global_hot_budget and 0 < self.tp3.hot_experts < count:
+             if count not in self._global_hot_cache:
+-                if not getattr(self.config, "exl3", False):
+-                    local_inter = interval[1] - interval[0]
+-                    hidden = text["hidden_size"]
++                local_inter = interval[1] - interval[0]
++                hidden = text["hidden_size"]
++                if getattr(self.config, "exl3", False):
++                    # EXL3 3-bank trellis row size per expert (w1, w3, w2): [in/16, out/16, 16*bits] int16.
++                    bits = int(self.config.quantization.get("bits", 3))
++                    rb = (hidden // 16) * (local_inter // 16) * (16 * bits) * 2
++                    row_bytes = (rb, rb, rb)
++                else:
+                     # MXFP4 packed row sizes per expert: w13 = 2*local_inter*(hidden//2), w2 = hidden*(local_inter//2).
+                     row_bytes = (2 * local_inter * (hidden // 2), hidden * (local_inter // 2))
+-                    storage = getattr(self._host_allocator, "__self__", None)
+-                    granularity = getattr(storage, "granularity", 2 << 20)
+-                    self._global_hot_cache[count] = vmm_aligned_global_hot_expert_ids(
+-                        self._host_layers, count, self.tp3, row_bytes=row_bytes, granularity=granularity,
+-                    )
+-                else:
+-                    self._global_hot_cache[count] = global_hot_expert_ids(self._host_layers, count, self.tp3)
++                storage = getattr(self._host_allocator, "__self__", None)
++                granularity = getattr(storage, "granularity", 2 << 20)
++                self._global_hot_cache[count] = vmm_aligned_global_hot_expert_ids(
++                    self._host_layers, count, self.tp3, row_bytes=row_bytes, granularity=granularity,
++                )
+             hot = self._global_hot_cache[count][layer]
+         else:
+             hot = hot_expert_ids(layer, count, self.tp3) if parked else None
+diff --git a/tests/recipes/test_deepseek41_engram_local_heads.py b/tests/recipes/test_deepseek41_engram_local_heads.py
+index 3d295d49..fa17b97c 100644
+--- a/tests/recipes/test_deepseek41_engram_local_heads.py
++++ b/tests/recipes/test_deepseek41_engram_local_heads.py
+@@ -594,9 +594,10 @@ def test_exl3_packed_tables_stay_24_head(monkeypatch, tmp_path, packed_kind, sha
+         shard=TensorParallelShard(0, 2),
+         shared=shared,
+     )
+-    assert tables.staged_heads == 24
+-    assert tables.inputs[1].hashes.shape == (16, 24)
+-    assert tables.mailboxes[1].host_view.shape == (16 * 24 + 1,)
++    expected_heads = 12 if packed_kind == "int4" else 24
++    assert tables.staged_heads == expected_heads
++    assert tables.inputs[1].hashes.shape == (16, expected_heads)
++    assert tables.mailboxes[1].host_view.shape == (16 * expected_heads + 1,)
+ 
+ 
+ @pytest.mark.parametrize("world", [1, 2, 3, 4])
+diff --git a/tests/recipes/test_deepseek41_row_shard_attention.py b/tests/recipes/test_deepseek41_row_shard_attention.py
+index 7b2bc387..3fee98e6 100644
+--- a/tests/recipes/test_deepseek41_row_shard_attention.py
++++ b/tests/recipes/test_deepseek41_row_shard_attention.py
+@@ -83,7 +83,7 @@ def test_replicated_attention_layer_schedule_and_exact_byte_accounting_tp3_and_t
+     cfg = _qualified_model_config()
+     assert cfg.decoder_start == 20
+     assert ds_attention.INDEXER_QUERY_ROWS == 3072
+-    assert ds_recipe.RECIPE.parameters.row_shard_prefill_world_sizes == (3, 4)
++    assert ds_recipe.RECIPE.parameters.row_shard_prefill_world_sizes == (2, 3, 4)
+ 
+     full_layers = ds_config.full_attention_encoder_layers(cfg)
+     assert full_layers == EXPECTED_FULL_ATTN_ENCODER_LAYERS
+diff --git a/tests/recipes/test_deepseek41_row_shard_prefill.py b/tests/recipes/test_deepseek41_row_shard_prefill.py
+index f3223927..679ea9f1 100644
+--- a/tests/recipes/test_deepseek41_row_shard_prefill.py
++++ b/tests/recipes/test_deepseek41_row_shard_prefill.py
+@@ -55,7 +55,7 @@ def _make_plan(*, gpus: tuple[Gpu, ...], row_shard_prefill: bool) -> Plan:
+ 
+ 
+ def test_recipe_and_plan_gate_row_shard_prefill_to_tp3_and_tp4(monkeypatch):
+-    assert ds_recipe.RECIPE.parameters.row_shard_prefill_world_sizes == (3, 4)
++    assert ds_recipe.RECIPE.parameters.row_shard_prefill_world_sizes == (2, 3, 4)
+ 
+     default_cfg = PreparationConfig()
+     assert default_cfg.row_shard_prefill is False
+@@ -66,7 +66,7 @@ def test_recipe_and_plan_gate_row_shard_prefill_to_tp3_and_tp4(monkeypatch):
+         with pytest.raises(TypeError, match="row_shard_prefill must be a boolean"):
+             replace(default_cfg.parameters, row_shard_prefill=invalid)
+ 
+-    for world in (3, 4):
++    for world in (2, 3, 4):
+         valid_plan = _make_plan(gpus=_sm120_gpus(world), row_shard_prefill=True)
+         assert valid_plan.parameters.row_shard_prefill is True
+ 
+@@ -89,7 +89,7 @@ def test_recipe_and_plan_gate_row_shard_prefill_to_tp3_and_tp4(monkeypatch):
+     assert result == "prepared"
+     assert captured["config"].row_shard_prefill is True
+ 
+-    for world in (2, 6):
++    for world in (6,):
+         with pytest.raises(UsageError, match="--row-shard-prefill is not supported at TP"):
+             _make_plan(gpus=_sm120_gpus(world), row_shard_prefill=True)
+ 
+diff --git a/tp3-tools/ds41_exl3_plan_check.py b/tp3-tools/ds41_exl3_plan_check.py
+index 3a3311e4..73b35272 100644
+--- a/tp3-tools/ds41_exl3_plan_check.py
++++ b/tp3-tools/ds41_exl3_plan_check.py
+@@ -53,6 +53,7 @@ class MetaWeight:
+     scales: object
+     recipe: object
+     in_features: int
++    weight: object = None
+ 
+ 
+ HOST_BACKED = {}   # meta storage -> (device bytes at its start, name): host_allocate (0) and mixed banks (device rows)
+@@ -178,6 +179,7 @@ def walk_weights(manifest, rank, world, tp3):
+             weights = dw.ModelWeights.load(manifest, torch.device("meta"), shard=TensorParallelShard(rank, world),
+                                            dspark=True, confidence=True, draft_head_quantization="nvfp4",
+                                            markov_head_quantization="fp8", vocabulary_parallel_sampling=True,
++                                           row_shard_attention=tp3.zero_rep_attention,
+                                            host_allocator=storage.host_allocate, tp3=tp3)
+     finally:
+         for o, n, v in saved:
+@@ -226,6 +228,8 @@ def stubbed_kernels():
+     patch(wo_mxfp8, "_check_gpu_tensor", check_gpu_tensor)
+     patch(blockscaled, "pack_weight", pack_weight)
+     patch(reference, "swizzle_block_scale", swizzle_block_scale)
++    import hyperflare_recipes.components.block_fp8_weights as bfp8
++    patch(bfp8, "_pack_mxfp8_pair_persistent", lambda rows: rows)
+     import hyperflare_recipes.recipes.deepseek41.weights as dw
+     patch(dw, "allocated_tensor_bytes", allocated)
+     patch(dw, "release_unused", lambda: None)
+@@ -344,8 +348,9 @@ def check_engram(manifest, config, world):
+     recipe_engram.ReadinessTimings.allocate = staticmethod(lambda frame, count: None)
+     seen = []
+     recipe_engram.EngramInputs.allocate = staticmethod(
+-        lambda tokens, device, *, timings, interval=0, packed_fp4=False, scale_bytes=8:
+-        seen.append((packed_fp4, scale_bytes)) or SimpleNamespace(packed_fp4=packed_fp4))
++        lambda tokens, device, *, timings, interval=0, heads=24, packed_fp4=False, scale_bytes=8:
++        seen.append((packed_fp4, scale_bytes, heads))
++        or SimpleNamespace(packed_fp4=packed_fp4, hashes=torch.empty((tokens, heads), dtype=torch.int64, device="meta")))
+     try:
+         host = lambda name, shape, dtype: SimpleNamespace(host_view=torch.empty(shape, dtype=dtype, device="meta"))
+         tables = Tables.prepare(manifest, config, tokens=4096, device="cpu", sequence=None, frame=None,
+@@ -355,7 +360,8 @@ def check_engram(manifest, config, world):
+     meta = tables.export_metadata()
+     encodings = sorted({t["encoding"] for t in meta["tables"]})
+     print(f"  Engram: {len(meta['tables'])} tables, int4 {tables.int4}, row bytes {tables.row_bytes}, "
+-          f"encodings {encodings}, staged scale bytes {sorted({s for _, s in seen})}")
++          f"staged_heads {tables.staged_heads}, encodings {encodings}, "
++          f"staged scale bytes {sorted({s for _, s, _ in seen})}")
+     if not tables.int4 or tables.row_bytes != (128, 16) or encodings != ["INT4_FP16_BLOCK32"]:
+         raise ValueError("Engram tables are not the expected int4 rows")
+ 
+@@ -386,29 +392,26 @@ def check_plan(export_argv):
+     from ignition.cli import _parser
+     from ignition.cli import preparation as prep
+     from ignition.cli.config import Configuration
++    from ignition.parameters import explicit_flags_from_args
+     from hyperflare_recipes.recipes import recipes as all_recipes
+     from hyperflare_recipes.recipes.deepseek41 import recipe as ds41
+ 
+-    args = _parser().parse_args(export_argv)
++    args = _parser(recipes=all_recipes(), recipe=ds41.RECIPE).parse_args(export_argv)
+     configuration = Configuration.load(args.config)
+     model = prep.resolve_model(configuration, args.model, recipes=all_recipes())
+     gpus = tuple(planning.Gpu(i, "NVIDIA RTX PRO 6000 Blackwell (plan check)", f"GPU-plan-{i}", RTX_PRO_6000,
+                               RTX_PRO_6000 - (512 << 20), (12, 0)) for i in range(2))
+     host = prep.Host(gpus, None)
+-    concurrency = configuration.max_concurrency(model.checkpoint.alias, model.recipe.concurrency, args.max_concurrency)
+-    plan = prep.derive(configuration, model, host, gpus=args.gpus, concurrency=concurrency,
+-                       compile_workers=args.compile_workers, compile_headroom=args.compile_headroom,
+-                       tuning_gpus=args.tuning_gpus, autotune_effort=args.autotune_effort,
+-                       speculation=prep.speculation(args, model, configuration), prefill_chunk=args.prefill_chunk_size,
+-                       context_parallel=prep.context_parallel(args, model),
+-                       context_parallel_size=getattr(args, "dcp_size", None),
+-                       stream_overlap=prep.stream_overlap(args, model), mixed_prefill=args.mixed_prefill,
+-                       prompt_logprobs=args.prompt_logprobs, expert_scale_compression=args.expert_scale_compression,
+-                       image_concurrency=args.image_concurrency, mla_compute_mode=args.mla_compute_mode)
++    parameters = prep.resolve_parameters(model, args, configuration, multi_host=False)
++    plan = prep.derive(configuration, model, host, gpus=args.gpus, parameters=parameters,
++                       tuning_gpus=args.tuning_gpus, explicit_flags=explicit_flags_from_args(args))
++    spec = plan.parameters.speculation
+     print(f"  plan: world {plan.world_size}, concurrency {plan.concurrency}, prefill chunk {plan.prefill_chunk}, "
+           f"context {plan.context}, minimum pages {plan.minimum_pages}, snapshots {plan.snapshots}, "
+-          f"speculation widths {plan.speculation.widths if plan.speculation else None}, "
+-          f"token capacity {plan.speculative_token_capacity}")
++          f"row_shard_prefill {plan.parameters.row_shard_prefill}, "
++          f"row_shard_attention {plan.parameters.row_shard_attention}, "
++          f"speculation widths {spec.widths if spec else None}, "
++          f"token capacity {spec.token_capacity if spec else None}")
+     captured = {}
+     import ignition.preparation.rank_group as rank_group
+     saved = rank_group.prepare_group
+@@ -426,7 +429,10 @@ def check_plan(export_argv):
+           f"verification rows up to {config.request_capacity * max(widths)} (flat xmoe kernel <= 64: "
+           f"{'yes' if config.request_capacity * max(widths) <= 64 else 'NO'})")
+     print(f"  VRAM reclaim: {vram_reclaim_report(config, config.request_capacity * config.draft_tokens)}")
+-    print(f"  {xmoe_scratch_line(plan.prefill_chunk, plan.world_size, config.request_capacity * max(widths))}")
++    from hyperflare_recipes.recipes.deepseek41.exl3.experts import POOL_SCRATCH
++    moe_chunk = plan.prefill_chunk // 2 if plan.parameters.row_shard_prefill else plan.prefill_chunk
++    pool_tag = " [Inductor-pooled, 0 B persistent]" if POOL_SCRATCH else ""
++    print(f"  {xmoe_scratch_line(moe_chunk, plan.world_size, config.request_capacity * max(widths))}{pool_tag}")
+     if config.request_capacity * max(widths) > 64:
+         raise ValueError("verification rows exceed the flat xmoe kernel's 64 rows (decode would take the group path)")
+     return plan
