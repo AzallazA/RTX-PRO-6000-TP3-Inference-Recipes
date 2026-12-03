@@ -1,0 +1,106 @@
+# Versions used for the Hyperflare-tp3-20261202 (Wave 23 v4 kv512) build and measurements (README.md).
+
+NVIDIA driver            615.71.09
+CUDA toolkit             13.3 (/usr/local/cuda -> /usr/local/cuda-13.3); any driver supporting CUDA 13.1+ works
+Python (.venv)           3.12.13 (uv-managed)
+torch                    2.14.1+cu132
+triton                   3.8.0
+nvidia-cutlass-dsl       4.7.1
+flashinfer-python        0.7.1 (overlaid by b12x-overlay from AzallazA/flashinfer @ tp3-20261202)
+safetensors              0.8.0
+rustc / cargo            1.97.0 (2d8144b78)
+uv                       0.11.29
+
+Repositories (Wave 23 v4 kv512 / 2026-12-02):
+  hyperflare-inference   https://github.com/AzallazA/hyperflare-inference @ 77e58539165e22799f4f1a537ad628e80e156d32
+                         (branch tp3-20261202, tag v0.5.0-tp3-20261202; shared unmodified by BOTH TP3 Wave 23 and TP2 EXL3 Wave 23!)
+                         based on NVIDIA/hyperflare-inference main @ 0a8c20f4 (v0.5.0+) + Wave 16-23 ports:
+                         Wave 23 U3 (#681 cohort-mean coalescing horizon, #677 Chat Completions thinking/reasoning aliases
+                          & literal closing tool tags, #655 snapshot_discovery cleanup & multi-batch duration fallback,
+                          #668 ForwardCache B12X_* hashing + atomic .bin + corrupt recovery, #642 AST _source_kernel_refs,
+                          #658 record_numeric_tensor(vocab_ids), #637 tool-call IDs),
+                         Wave 22A/22B (Inductor flat pool0 compaction & capture cuBLAS trim -64 MiB, warmup side-stream
+                          cuBLAS workspace clear, eager largest terminal_prefill, hot-only lazy spec 6-slot LRU with
+                          13 MiB/slot reserve -> 55 MiB total, #660 budgeted interior anchor + DS41 thinking-turn preservation,
+                          #661 burst decode gap fix with SKIP_SUFFIX=18432 compat, #663 waiting-age credit under balanced,
+                          #665 dual-turnover prefix cache eviction, #667 flock Drop),
+                         plus Wave 16-21.1 (Node-12 CU_GRAPH_NODE_TYPE_BATCH_MEM_OP, alias_plane() >=largest/2,
+                          #641/#644/#645/#646/#647/#655/#656, #628 CopyEngineGate, #505/#619/#626/#638, eos::map_host THP guard)
+  flashinfer (b12x)      https://github.com/AzallazA/flashinfer @ 784435d17f2809db3667ec36e8f8cd6ca396e748
+                         (branch b12x-tp3-20261202, tag tp3-20261202; shared unmodified by BOTH TP3 Wave 23 and TP2 EXL3 Wave 23!;
+                          Wave 23 U1 #176 _ld_global_cs_v4_u32 has_side_effects=True PDL fix, U2 #187 tk=128 2-stage TMA prefill tiles,
+                          C1 duplicate/triple PCIe fence cleanup preserving all-warp SM120 coherence, D2-A/B/C DenseGemm evict_first +
+                          split_k=5/8 + _quantized_layout split_k=5 scratch fix + occ=2 + TC-GEMV PDL chain, P1/P2/P3/P5/P7 SM120-gated
+                          prefill fixes + warp-coalesced 16B MXFP8 inv-RoPE scale stores + Triton planner large-M + CopyLaunch grid 128;
+                          Wave 22A/22B #200 fenced TMA/async pipelines across 9 families, #198 wide-tile MTP, #199 AST source_fingerprint,
+                          S3 all-warp coherence on oneshot/tp2 remote_push_simple, NVFP4 A16 (128,128) & Draft LM Head fix,
+                          #175/#200 MLA WAR fences & fused inv-RoPE MXFP8 epilogue omitting 192 MiB BF16 scratch, ReadOnlyFnFusedM18,
+                          DMA scratch views, _Add3Launch gridX 188, ClusterMhcPostYNorm split-lagged cap;
+                          also tp3-patches/b12x-tp3-20261202.patch over local-inference-lab/flashinfer @ 0d48af53)
+  hyperflare-recipes     https://github.com/local-inference-lab/hyperflare-recipes @ 39c157a4
+                         + tp3-patches/hyperflare-recipes-tp3-20261202.patch (head 406c7c51e32003bca9de1fec168e2cc8b676ca59)
+                         (Wave 23 v4 kv512: P6 kv512 512-col KV DMA overlap in small_ipc + 30 MiB lookup_local liveness fix,
+                          BRRR Track 1 B1-B7 w/ B5=0 & wait_r1d fix at REG:168/STACK:16B/LOCAL:0B/SYS_FENCE=0,
+                          U4 #131 draft_sampling propagate_nan & context guard, D2-A/B/C/D qkv_a/q_b & low-prio Engram deferral,
+                          P4 ENGRAM_PREFILL_CHUNK_ROWS=3072, P5 WG_SCRATCH_VIEWS=1 -46 MiB pool0, P7 MOE_ASYM_CSF=0 gated;
+                          Wave 22A/22B: 2D Markov, BRRR pool scratch + fused PostYNorm+MXFP8 M<=2, COMPACT_ONESHOT=1,
+                          dual-half Engram streaming w/ shared examples -425 MiB export peak, H24 fused sink-merge,
+                          fused MXFP8 inv-RoPE MLA->WO, DEFER_MHC_JOIN_MAX_M=18, persistent .cs host embed, ASYM_WOB_PHASED=1)
+
+Prebuilt release binary  flare-linux-amd64.tgz (14,340,647 bytes, packaged via packaging/archive.py;
+                         shared unmodified by TP3 Wave 23 and TP2 EXL3 Wave 23):
+                         sha256 84820f98b89f64689f0aee5e387ec0658148845937bc57e4b747d744c465b63c
+flare binary             built from hyperflare-inference @ 77e58539 (34,498,336 bytes, rustc 1.97.0):
+                         sha256 cc7af79478c123383483351721863f4f823323525f4a78cff9961c8de2d787ce
+flare_heliopause ext     flare_heliopause.cpython-312-x86_64-linux-gnu.so (20,768,384 bytes):
+                         sha256 9a4f2b84b872a811ace6f5d6c3deaf57f59fbf29c5cef9f41a0ae6f3dad5cfd4
+
+Patches (verified via git apply --check on fresh upstream git archive trees):
+  b12x-tp3-20261202.patch                4,757,604 bytes (4.6M), over 0d48af53
+                                         sha256 f65cc619bc36eef39c5525735858b88834f5f9e629ad2b54ad3c48cb3e3bc7aa
+  hyperflare-recipes-tp3-20261202.patch  5,830,685 bytes (5.6M), over 39c157a4
+                                         sha256 bd546f13fada8a6a6a0265f8c4866bb158e8500638e7d77db9bdabe8c81b755e
+
+Package (default all-resident HOT=384)  ds41-1017-engram-fp8@gb202-tp3-202612022154
+                         (384/384 experts resident across all 40 layers, 0 parked; WARMIND 1.3 DUO steering, scale=0 default)
+  model.safetensors      12,298,265 bytes, sha256 dafcc1f747446678e0c144e4e9ee5741814f8e60fc271f94e740a70466f4cdca
+  exported with          HOT=384 GLOBAL_HOT_BUDGET=0 PARK="" PREFILL=18432 SKIP_SUFFIX=18432
+                         FLARE_DS41_PREFILL_GRAPHS=128,256,512,768,1536,2304,3072,4608,6144,8448,9216,12288,15360,18432
+                         ROW_SHARD_PREFILL=1 ROW_SHARD_ATTENTION=1 ZERO_REP_ATTENTION=1
+                         DEFER_CR_MLP1=kv512 WG_SCRATCH_VIEWS=1 MOE_ASYM_CSF=0
+                         B12X_MHC_PREFILL_FUSE_PROJ=0 B12X_MLA_PREFILL_SWA32_PIPE=0 B12X_W4A8_HOIST_SHIFTS=0
+                         B12X_MOE_ALLOW_TRITON_PLANNER_LARGE_M=1 B12X_PCIE_DMA_COPY_MAX_GRID=128
+                         B12X_PCIE_DMA_MEMOP_SYNC=1 MOE_RESERVE_SMS=0 B12X_MOE_W4A8_PDL=0 B12X_MOE_W4A8_P1_N128=0
+                         QKVA_TILE_M=32 QKVA_SPLIT_K=auto(5<=48,4>48) QB_TILE_N=128 A16_QB=0
+                         ENGRAM_LOW_PRIO=1 ENGRAM_PREFILL_CHUNK_ROWS=3072 ENGRAM_PROJ_STREAM_DUAL=1
+                         H24_FUSED_MERGE=1 MLA_FUSE_MXFP8_WO=1 DEFER_MHC_JOIN_MAX_M=18 HOST_EMBED_MAX_CTAS=128
+                         BRRR_ALL_RESIDENT=1 BRRR_SH1_EARLY=1 BRRR_POOL_SCRATCH=1 COMPACT_ONESHOT=1
+                         BRRR_FUSE_POST_NORM=1 BRRR_FUSE_POST_NORM_MAX_M=2 BRRR_R1P1_N=32 BRRR_R1P2_N=16
+                         BRRR_R1_WAVE_POLICY=1 BRRR_RELAXED_SPIN=1 BRRR_PREFETCH_GDESC=1 BRRR_R1_WIDEPASS=1
+                         BRRR_R2_FUSE2=0 BRRR_FAST_CRS=1 BRRR_RING_PUSH=1 BRRR_R1_M_THRESH=3 BRRR_WOB_KS24_MAXM=96
+                         BRRR_PUSH_V2=2 BRRR_SPIN_NS=0 MAXC=16 DRAFTS=5 DRAFT_HEAD_QUANT=nvfp4
+                         TUNING_MARGIN_MIB=128 FLARE_EXPORT_FORWARD_WORKERS=6 FLARE_EXPORT_FORWARD_WORKER_VRAM_MIB=768
+                         STEERING=<warmind-v1.1> STEERING_PLAIN_ID=1
+  VRAM / symmetry        Resident model tensors 91.269 GiB/rank; Core fixed mappings 94,392.00 MiB on ALL 3 ranks
+                         (0.00 MiB rank asymmetry, -22 MiB/rank vs Wave 21.1); Graph capture pool (pool0) 978.00 MiB
+                         (-6 MiB vs Wave 21.1, -448 MiB vs Wave 19); PeerStorage.owned 96.00 MiB (-8 MiB vs Wave 21.1)
+  KV tokens / snapshots  2,599,552 served (20,309 KV pages, 6.6 GiB KV, 616 shared snapshot slots; 92.42 GiB/GPU loaded);
+                         serve.sh defaults: MAXC=16, BUDGET=64, ALPHA=1.0, PREFIX_CACHE=12G, STACK_LIMIT=32, HEADROOM_MIB=16
+  graphs / kernels       119 graphs (19 prefill [3 cached] + 54 spec [6 cached] lazy graphs, 55 MiB reserve);
+                         5,796 kernels in 3,525 modules on Ranks 0/1 (5,799 in 3,528 on Rank 2; 214.40 MiB cubin);
+                         16,866 kernels prepared at startup in 0.5-0.7s (largest kernel stack 32 B; BRRR Target/Draft 16 B)
+  boot times             41.22s RAM mode (ENGRAM_RAM=1) / 29.16s Disk mode (ENGRAM_RAM=0, 4 GiB cache, lookahead prefetch ON)
+
+Checkpoint               deepseek-ai/DeepSeek-V4.1-Flash-1017 @ 1bae0e1088993b9b82de08f59de5be5a34e42170, all 48 shards (MIT)
+Steering sidecar         jcartu/WARMIND-1017-Steering-Sidecar @ 1bf69d8f31e84ac08deaa6d15eb18a22137e305f,
+                         warmind-v1.1-orth4c-steering.safetensors, 684,060 bytes,
+                         sha256 68551f9b8deca315d0c23f31519f69e240d0d4bf0459676add70762635d86a2d (MIT)
+                         (executed via WARMIND 1.3 DUO single-launch Triton steering + steered fused-mHC + BRRR)
+Expert order             expert-order/ (blended code and prose route counts, 40 layers; sha256 tag 5e1603a7b404;
+                         used when overriding HOT < 384)
+
+GPU settings             3 x RTX PRO 6000 Blackwell Workstation Edition, 450 W PL, ECC off, persistence mode on,
+                         memory clocks unlocked, PCIe ACS OFF
+Host                     AMD Ryzen Threadripper PRO 7965WX (24-core, Zen 4 MONITORX/MWAITX active), 256 GB DDR5-6000 (8 channels)
+Benchmarks               llm-decode-bench v0.9.2 + tetristest.py + 4x2048 greedy coding + 5x2K coding peak +
+                         6-case NIAH + 4x95K MQ-NIAH + Dense-Number Exact-Recall Sentinel + extended C=16 coherence soak
