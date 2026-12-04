@@ -1,0 +1,175 @@
+From 1ca40ab4c61a5ace3413af6313edb545dea3ffa4 Mon Sep 17 00:00:00 2001
+From: Garfield <garfield@openclaw.local>
+Date: Fri, 4 Dec 2026 06:10:17 -0500
+Subject: [PATCH 1/4] tp2-stock-poc: support optional FLARE_DS41_EXPORT_HOT
+ declared_device_bytes for stock NVFP4 MixedRegion exports
+
+---
+ .../recipes/deepseek41/weights.py             | 21 +++++++++++++++++--
+ 1 file changed, 19 insertions(+), 2 deletions(-)
+
+diff --git a/hyperflare_recipes/recipes/deepseek41/weights.py b/hyperflare_recipes/recipes/deepseek41/weights.py
+index fe357978..731f4a47 100644
+--- a/hyperflare_recipes/recipes/deepseek41/weights.py
++++ b/hyperflare_recipes/recipes/deepseek41/weights.py
+@@ -651,11 +651,28 @@ class DeepSeekWeightLoader(BlockFP8WeightLoader):
+             storage = getattr(self._host_allocator, "__self__", None)
+             if storage is None or not hasattr(storage, "mixed_allocate"):
+                 raise ValueError("TP3 merged expert banks need CoreStorage.host_allocate as the host allocator")
++            export_hot_env = os.environ.get("FLARE_DS41_EXPORT_HOT", "").strip()
++            export_hot_cap = int(export_hot_env) if export_hot_env else None
++            if export_hot_cap is not None and export_hot_cap < 0:
++                raise ValueError(f"FLARE_DS41_EXPORT_HOT={export_hot_env!r}: expected a nonnegative integer")
+             hot_set = set(hot)
+             order = list(hot) + [e for e in range(count) if e not in hot_set]
+             host_allocator = self._host_allocator
+-            self._host_allocator = lambda name, shape, dtype: storage.mixed_allocate(
+-                name, shape, dtype, device_rows=len(hot))
++            declared_rows = len(hot)
++            mapped_rows = min(export_hot_cap, declared_rows) if export_hot_cap is not None else declared_rows
++
++            def _mixed_allocate(name, shape, dtype):
++                region = storage.mixed_allocate(name, shape, dtype, device_rows=mapped_rows)
++                if mapped_rows < declared_rows:
++                    import math
++                    row_bytes = math.prod(shape[1:]) * dtype.itemsize
++                    granularity = int(getattr(region, "granularity", 2 << 20))
++                    extent = int(getattr(region, "extent", -(-declared_rows * row_bytes // granularity) * granularity))
++                    region.declared_device_bytes = min(-(-declared_rows * row_bytes // granularity) * granularity, extent)
++                    region.declared_device_rows = declared_rows
++                return region
++
++            self._host_allocator = _mixed_allocate
+             try:
+                 experts = self.load_experts([f"{ffn}.experts.{i}" for i in order], interval, host=True)
+             finally:
+-- 
+2.53.0
+
+
+From 949d5fed4326f2bb01b197d0f3511212cf8b24d2 Mon Sep 17 00:00:00 2001
+From: Garfield <garfield@openclaw.local>
+Date: Fri, 4 Dec 2026 06:12:46 -0500
+Subject: [PATCH 2/4] tp2-stock-poc: enable
+ row_shard_prefill_world_sizes=(2,3,4) and 512-aligned prefill graph ladder on
+ TP2
+
+---
+ hyperflare_recipes/recipes/deepseek41/bootstrap.py | 2 ++
+ hyperflare_recipes/recipes/deepseek41/recipe.py    | 2 +-
+ 2 files changed, 3 insertions(+), 1 deletion(-)
+
+diff --git a/hyperflare_recipes/recipes/deepseek41/bootstrap.py b/hyperflare_recipes/recipes/deepseek41/bootstrap.py
+index d77e75d1..dd76c596 100644
+--- a/hyperflare_recipes/recipes/deepseek41/bootstrap.py
++++ b/hyperflare_recipes/recipes/deepseek41/bootstrap.py
+@@ -482,6 +482,8 @@ class PreparationConfig(BasePreparationConfig):
+         allowed = set(ladder)
+         if self.prefill_chunk_size % 768 == 0:
+             allowed.update(range(768, self.prefill_chunk_size + 1, 768))
++        if self.prefill_chunk_size % 512 == 0:
++            allowed.update(range(512, self.prefill_chunk_size + 1, 512))
+         if not set(kept) <= allowed or kept[-1] != self.prefill_chunk_size:
+             raise ValueError(f"FLARE_DS41_PREFILL_GRAPHS {','.join(map(str, kept))}: must be a subset of the prefill "
+                              f"ladder {','.join(map(str, ladder))} ending at the chunk {self.prefill_chunk_size}")
+diff --git a/hyperflare_recipes/recipes/deepseek41/recipe.py b/hyperflare_recipes/recipes/deepseek41/recipe.py
+index 83da24a1..eee45a02 100644
+--- a/hyperflare_recipes/recipes/deepseek41/recipe.py
++++ b/hyperflare_recipes/recipes/deepseek41/recipe.py
+@@ -88,7 +88,7 @@ class DeepSeek41Parameters(RecipeParameters):
+     )
+     # Recipe capability constraints (never CLI flags or manifest entries).
+     vocabulary_parallel_world_sizes: tuple[int, ...] = (2, 3, 4, 6)
+-    row_shard_prefill_world_sizes: tuple[int, ...] = (3, 4)
++    row_shard_prefill_world_sizes: tuple[int, ...] = (2, 3, 4)
+ 
+     def __post_init__(self):
+         if type(self.row_shard_prefill) is not bool:
+-- 
+2.53.0
+
+
+From 250af29ad7e9ba1c60ef4482ba15ad1049b9b05a Mon Sep 17 00:00:00 2001
+From: Garfield <garfield@openclaw.local>
+Date: Fri, 4 Dec 2026 09:41:55 -0500
+Subject: [PATCH 3/4] tp2-stock-poc: credit WOA_SINGLE (-688 MiB) &
+ VRAM_RECLAIM (-750 MiB) in TP2 planner so HOT=251 (~1.2M KV) passes Select
+ GPUs
+
+---
+ hyperflare_recipes/recipes/deepseek41/recipe.py | 4 ++++
+ 1 file changed, 4 insertions(+)
+
+diff --git a/hyperflare_recipes/recipes/deepseek41/recipe.py b/hyperflare_recipes/recipes/deepseek41/recipe.py
+index eee45a02..3ca07ad6 100644
+--- a/hyperflare_recipes/recipes/deepseek41/recipe.py
++++ b/hyperflare_recipes/recipes/deepseek41/recipe.py
+@@ -226,6 +226,10 @@ def _parked_bytes(world: int, tp3: TP3Config | None = None) -> int:
+         total += VISION_TOWER_BYTES
+     if settings.vision_arena_host:
+         total += VISION_ARENA_BYTES
++    if world == 2 and os.environ.get("FLARE_DS41_EXL3_WOA_SINGLE", "") == "1":
++        total += 688 << 20
++    if os.environ.get("FLARE_DS41_VRAM_RECLAIM", "") == "1":
++        total += 750 << 20
+     return total
+ 
+ 
+-- 
+2.53.0
+
+
+From 5ca7f099ed09439d1b3ea4f1c86cbd7d1da26d6d Mon Sep 17 00:00:00 2001
+From: Garfield <garfield@openclaw.local>
+Date: Fri, 4 Dec 2026 11:13:23 -0500
+Subject: [PATCH 4/4] tp2-stock-poc: serialize engram_side launch after
+ attn_fused_mhc to fix Layer 13 collective deadlock
+
+---
+ hyperflare_recipes/recipes/deepseek41/decoder.py | 16 +++++++++++++++-
+ 1 file changed, 15 insertions(+), 1 deletion(-)
+
+diff --git a/hyperflare_recipes/recipes/deepseek41/decoder.py b/hyperflare_recipes/recipes/deepseek41/decoder.py
+index 8bafea9d..0264d39d 100644
+--- a/hyperflare_recipes/recipes/deepseek41/decoder.py
++++ b/hyperflare_recipes/recipes/deepseek41/decoder.py
+@@ -4717,6 +4717,18 @@ class PreparedLayer:
+             and getattr(self.attention, "concurrent_query", None) is None
+             and not getattr(self, "pipelined_attn", None)
+         )
++        # Never launch a side-stream Engram collective (e.g. engram_side_stage2 OneshotAllReduce)
++        # concurrently with attn_fused_mhc (ClusterMhcAllReducePostYNorm): both share the single-channel
++        # b12x OneshotAllReduce runtime and _LAMPORT_GRAPH_EPOCH_OFFSET, so concurrent execution across
++        # two streams deadlocks on TP2/non-BRRR decode/verify. Deferring the launch until normalized is
++        # produced by attn_fused_mhc serializes the two collectives while keeping 100% overlap with attention.
++        defer_after_attn_reduce = bool(
++            has_engram_side
++            and not defer_engram_side
++            and not getattr(self, "pipelined_attn", None)
++            and len(incoming) == 5
++            and getattr(self, "attn_fused_mhc", None) is not None
++        )
+         side = None
+ 
+         def _launch_engram_side(anchor):
+@@ -4732,7 +4744,7 @@ class PreparedLayer:
+             elif self.engram_side_stage2 is not None:
+                 side = self.engram_side_stage2.start_stage2(anchor, engram_partial)
+ 
+-        if has_engram_side and not defer_engram_side:
++        if has_engram_side and not defer_engram_side and not defer_after_attn_reduce:
+             _launch_engram_side(incoming[0])
+         if self.engram is not None:
+             if self.no_engram:
+@@ -4920,6 +4932,8 @@ class PreparedLayer:
+                 deferred_attn_hc_start = False
+                 (residual, post, comb, normalized), attn_mix = boundary
+             attention_normalized = normalized
++            if defer_after_attn_reduce:
++                _launch_engram_side(normalized)
+             pending_engram = None
+             if engram_overlap is not None:
+                 prepare_engram, cr_engram, bounds, engram_state, use_gather = engram_overlap
+-- 
+2.53.0
+

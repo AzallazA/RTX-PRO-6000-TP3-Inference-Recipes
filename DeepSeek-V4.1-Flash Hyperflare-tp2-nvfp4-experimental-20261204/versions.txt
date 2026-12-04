@@ -1,0 +1,74 @@
+# Versions, SHAs, and Checksums for the Experimental TP2 Stock-NVFP4 Study Release (2026-12-04).
+
+NVIDIA driver            615.71.09
+CUDA toolkit             13.3 (/usr/local/cuda -> /usr/local/cuda-13.3); any driver supporting CUDA 13.1+ works
+Python (.venv)           3.12.13 (uv-managed)
+torch                    2.14.1+cu132
+triton                   3.8.0
+nvidia-cutlass-dsl       4.7.1
+flashinfer-python        0.7.1 (overlaid by b12x-overlay from AzallazA/flashinfer @ tp2-nvfp4-experimental-20261204)
+safetensors              0.8.0
+rustc / cargo            1.97.0 (2d8144b78)
+uv                       0.11.29
+
+Repositories (Experimental TP2 Stock-NVFP4 Study Release — 2026-12-04):
+  hyperflare-inference   https://github.com/AzallazA/hyperflare-inference @ 68d58222b2840d762b822bbec604ebc4907facff
+                         (branch tp2-nvfp4-experimental-20261204, tag v0.5.0-tp2-nvfp4-experimental-20261204)
+                         Upstream base: NVIDIA/hyperflare-inference @ 0a8c20f4443229d2292853f9477886911e5f00c6
+                         Includes hole-free pool0 strip-packing compaction, lazy graph sync destroy default
+                         & bounded LRU caches, #684 1-launch sampling, #685 DSML streaming, #709 ZKV1/GKV1,
+                         #716 engram widths, GatherPool L14 slice preemption, and #566/#70 disk Engram lookahead.
+  flashinfer (b12x)      https://github.com/AzallazA/flashinfer @ 6d6bcda42d39026b73e22e4b6fc0b49e10435764
+                         (branch b12x-tp2-nvfp4-experimental-20261204, tag tp2-nvfp4-experimental-20261204)
+                         Upstream base: local-inference-lab/flashinfer @ 0d48af5394eca497d5a712e18ac1cd47deb33836
+                         Includes SM120 NVFP4 W4A8 MoE & CSF kernels, split wo_a/wo_b custom ops, wide-M oneshot
+                         block-limit exemption, DSA straggler K-split balancing, #205/#207 SWA V-register NaN masking,
+                         and #208 row_independent_rng sampling.
+  hyperflare-recipes     https://github.com/local-inference-lab/hyperflare-recipes @ 39c157a419af4fa187a9eecc29be8b9ebe78e519
+                         + base 607926d05e85f32806612e54f063520b8034fae2
+                         + 4-commit TP2 stock-NVFP4 delta 5ca7f099ed09439d1b3ea4f1c86cbd7d1da26d6d (branch tp2-stock-poc; 4 files, +41 / -4):
+                           * 1ca40ab4: optional FLARE_DS41_EXPORT_HOT declared_device_bytes on stock NVFP4 MixedRegion
+                           * 949d5fed: enable row_shard_prefill_world_sizes=(2,3,4) & 512-aligned prefill ladder on TP2
+                           * 250af29a: credit WOA_SINGLE (-688 MiB) & VRAM_RECLAIM (-750 MiB) in TP2 planner
+                           * 5ca7f099: serialize engram_side launch after attn_fused_mhc (fixes Layer 13 deadlock)
+                         Provided as standalone patches/hyperflare-recipes-tp2-nvfp4-experimental-20261204.patch
+                         (over 39c157a4) and 4-commit patches/hyperflare-recipes-tp2-nvfp4-experimental-20261204-delta.patch
+                         (over 607926d0).
+  WARMIND                https://github.com/jcartu/WARMIND @ 9c5c571e5f76879862e2db0e2c830564ee318c9c
+
+Prebuilt release binary  AzallazA/hyperflare-inference @ v0.5.0-tp2-nvfp4-experimental-20261204:
+  flare-linux-amd64.tgz  14,465,115 bytes, sha256 3a9eece81ef48e781c1798d935f2d69de2016a4d083b8cc12bbde61624e4cd67
+  flare binary           34,727,808 bytes, sha256 bae3d92d89766ba806b7c5970fd90ec3e8831a25c09c307466d4a1e5c8892027
+  flare_heliopause ext   20,851,176 bytes, sha256 b686f0a8930037c36a2ce248c13f3c1745b0d250b9f0e70193164d210b905c08
+
+Patches (both verified via git apply --check on clean git archive trees):
+  hyperflare-recipes-tp2-nvfp4-experimental-20261204.patch        (6.1 MiB, over 39c157a4)
+      sha256 e6dbf310742d909f5b8b9813d463b69c247848bd9ef1953d42e7b2837bade060
+  hyperflare-recipes-tp2-nvfp4-experimental-20261204-delta.patch  (8.4 KiB, over 607926d0)
+      sha256 ead6c750a89643de56754c6f0038e31ad6d65105f707a4f52c1b103d6e94c933
+
+Tested Package           ds41-1017-engram-fp8@gb202-tp2-202612041656
+                         (HOT=251, PARK=0-39, GLOBAL_HOT_BUDGET=1 -> 93.88% route cov / 6.12% cold;
+                          single WARMIND 1.3 DUO package, steering_scale=0.0 default bit-exact bypass)
+  model.safetensors      11,212,825 bytes, sha256 d81a0d47f871476c163dbebebf947b2b7a142c7aae97aaf3c765a9766e429a6f
+  VRAM / memory          186.5 GiB GPU · 92.4 GiB host model memory (93.62 GiB/GPU loaded);
+                         Graph capture pool (pool0) 1,104.00 MiB; PeerStorage.owned 64.00 MiB;
+                         Disk FP8 Engram (188.8 GiB on NVMe) + 32 GiB row cache + 5.7 GiB RAM scales;
+                         Total host RAM: ~157 GiB used / ~94 GiB free (256 GB host)
+  KV tokens / snapshots  1,135,872 live KV tokens (8,874 KV pages, 1.9 GiB) · 269 shared snapshot slots
+                         (at HEADROOM_MIB=64, LAZY_SPEC_SLOTS=8, LAZY_SPEC_SLOT_CAP_MIB=12, STACK_LIMIT=128 B)
+  graphs / kernels       108 graphs (18 prefill [3 cached] + 51 spec [8 cached] lazy graphs);
+                         6,982 kernels in 3,828 modules (243.95 MiB cubin data, 3,041 duplicate modules deduplicated);
+                         13,138 kernels prepared at startup in 0.5 s (largest kernel stack 128 B)
+  boot time              52-53 s cold boot (44.2 s weight load, ENGRAM=disk + 32 GiB row cache)
+
+Checkpoint               deepseek-ai/DeepSeek-V4.1-Flash-1017 (stock NVFP4 weights + FP8 Engram tables, MIT)
+Steering sidecar         jcartu/WARMIND-1017-Steering-Sidecar @ 1bf69d8f31e84ac08deaa6d15eb18a22137e305f,
+                         warmind-v1.1-orth4c-steering.safetensors, 684,060 bytes,
+                         sha256 68551f9b8deca315d0c23f31519f69e240d0d4bf0459676add70762635d86a2d (MIT)
+Expert order             expert-order/ (order-mix-provisional-exl3S#5e1603a7b404, 40 layers)
+
+GPU settings             2 x RTX PRO 6000 Blackwell Workstation Edition, 450 W PL, ECC off, persistence mode on,
+                         PCIe ACS off, PCIe MRRS 4096 B (0 new Xids: 423 == 423)
+Host                     AMD Ryzen Threadripper PRO 7965WX (24-core, Zen 4 MONITORX/MWAITX active), 256 GB DDR5-6000 (8 channels)
+Benchmarks               llm-decode-bench v0.9.2 + tetristest.py + WARMIND 1.3 DUO verify.py + verify_fix.py + consistency.py + NIAH
