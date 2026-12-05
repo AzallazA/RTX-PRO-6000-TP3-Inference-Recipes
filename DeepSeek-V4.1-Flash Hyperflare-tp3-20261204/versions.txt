@@ -118,8 +118,8 @@ Steering sidecar         jcartu/WARMIND-1017-Steering-Sidecar @ 1bf69d8f31e84ac0
 Expert order             expert-order/ (blended code and prose route counts, 40 layers; sha256 tag 5e1603a7b404;
                          used when overriding HOT < 384)
 
-GPU settings             3 x RTX PRO 6000 Blackwell Workstation Edition, 450 W PL, ECC off, persistence mode on,
-                         memory clocks unlocked, PCIe ACS OFF
+GPU settings             3 x RTX PRO 6000 Blackwell Workstation Edition, 450 W PL (plus 600 W PL cold prefill scaling),
+                         ECC off, persistence mode on, memory clocks unlocked, PCIe ACS OFF
 Host                     AMD Ryzen Threadripper PRO 7965WX (24-core, Zen 4 MONITORX/MWAITX active), 256 GB DDR5-6000 (8 channels)
 Benchmarks               llm-decode-bench v0.9.2 + tetristest.py + 4x2048 greedy coding + 5x2K coding peak +
                          6-case NIAH + 4x95K MQ-NIAH + Dense-Number Exact-Recall Sentinel + extended 28,643-graph C=16 soak
