@@ -28,7 +28,7 @@ To reproduce this exact Wave 45.3 build right now before all PRs finish merging,
 - [tp3-patches/flare-core-wave45.3.patch](tp3-patches/flare-core-wave45.3.patch) (over `NVIDIA/hyperflare-inference @ 1204b6d1`)
 - [tp3-patches/flashinfer-wave45.3.patch](tp3-patches/flashinfer-wave45.3.patch) (over `local-inference-lab/flashinfer @ 068de258`)
 - [tp3-patches/hyperflare-recipes-wave45.3.patch](tp3-patches/hyperflare-recipes-wave45.3.patch) (over `local-inference-lab/hyperflare-recipes @ f682ea6c`)
-- Scripts & versions: [export.sh](export.sh), [serve.sh](serve.sh), [EXPORT.md](EXPORT.md), [versions.txt](versions.txt)
+- Scripts, profiling & versions: [export.sh](export.sh), [serve.sh](serve.sh), [EXPORT.md](EXPORT.md), [NSYS_PROFILE.md](NSYS_PROFILE.md), [versions.txt](versions.txt)
 
 ---
 
@@ -64,22 +64,30 @@ Measured with `PREFILL=18432`, `PACKED_PREFILL=1`, `MAXC=16`, `DRAFTS=5`, `BUDGE
 
 ---
 
-### 3. Sustained Decode (`450 W OC`, `30s` per cell, Aggregate `tok/s` & Hardware `verif/s`)
+### 3. Sustained Decode (`450 W OC`, `30s` per cell — Aggregate `tok/s`, `steps/s` & `GPU ms/step`)
+
+Each cell reports aggregate `tok/s` (`steps/s` [`verif/s`] · `GPU ms/step` from Prometheus `verification_gpu_nanoseconds / verification_graphs`).
 
 | Engram Storage | Checkpoint | Context | C=1 | C=4 | C=8 | C=16 |
 |---|---|---|---:|---:|---:|---:|
-| **RAM** (`189 GiB`) | **`1214` (Wave 45.3)** | `32K` | `398.9` (`168.4 v/s`) | `931.5` (`102.0 v/s`) | **`1,334.3`** (`73.6 v/s`) | **`1,862.6`** (`54.2 v/s`) |
-| **RAM** (`189 GiB`) | **`1214` (Wave 45.3)** | `128K` | **`408.7`** (`164.9 v/s`) | **`952.3`** (`101.3 v/s`) | `1,286.1` (`73.9 v/s`) | `1,827.2` (`54.2 v/s`) |
-| **RAM** (`189 GiB`) | `1017` (Wave 45.3) | `32K` | `400.3` (`164.9 v/s`) | `942.5` (`101.6 v/s`) | `1,327.6` (`73.6 v/s`) | `1,842.0` (`57.0 v/s`) |
-| **RAM** (`189 GiB`) | `1017` (Wave 45.3) | `128K` | `394.8` (`166.0 v/s`) | `930.7` (`101.8 v/s`) | `1,287.6` (`76.3 v/s`) | `1,829.4` (`55.8 v/s`) |
-| **NVMe Disk** (`32 GiB` cache) | **`1214` (Wave 45.3)** | `32K` | **`395.5`** (`159.6 v/s`) | **`925.6`** (`97.4 v/s`) | `1,271.0` (`72.4 v/s`) | **`1,824.2`** (`52.9 v/s`) |
-| **NVMe Disk** (`32 GiB` cache) | **`1214` (Wave 45.3)** | `128K` | **`388.6`** (`161.1 v/s`) | **`906.8`** (`101.4 v/s`) | **`1,281.5`** (`74.0 v/s`) | **`1,807.4`** (`53.0 v/s`) |
+| **RAM** (`189 GiB`) | **`1214` (Wave 45.3)** | `32K` | `398.9` (`168.43 v/s` · `5.927 ms`) | `931.5` (`102.00 v/s` · `9.794 ms`) | **`1,334.3`** (`73.57 v/s` · `13.578 ms`) | **`1,862.6`** (`54.17 v/s` · `18.433 ms`) |
+| **RAM** (`189 GiB`) | **`1214` (Wave 45.3)** | `128K` | **`408.7`** (`164.94 v/s` · `6.050 ms`) | **`952.3`** (`101.33 v/s` · `9.845 ms`) | `1,286.1` (`73.87 v/s` · `13.524 ms`) | `1,827.2` (`54.23 v/s` · `18.420 ms`) |
+| **RAM** (`189 GiB`) | `1017` (Wave 45.3) | `32K` | `400.3` (`164.90 v/s` · `6.053 ms`) | `942.5` (`101.60 v/s` · `9.834 ms`) | `1,327.6` (`73.64 v/s` · `13.559 ms`) | `1,842.0` (`57.00 v/s` · `17.524 ms`) |
+| **RAM** (`189 GiB`) | `1017` (Wave 45.3) | `128K` | `394.8` (`166.03 v/s` · `6.012 ms`) | `930.7` (`101.80 v/s` · `9.803 ms`) | `1,287.6` (`76.30 v/s` · `13.087 ms`) | `1,829.4` (`55.77 v/s` · `17.905 ms`) |
+| **NVMe Disk** (`32 GiB` cache) | **`1214` (Wave 45.3)** | `32K` | **`395.5`** (`159.63 v/s` · `6.255 ms`) | **`925.6`** (`97.37 v/s` · `10.255 ms`) | `1,271.0` (`72.43 v/s` · `13.792 ms`) | **`1,824.2`** (`52.87 v/s` · `18.907 ms`) |
+| **NVMe Disk** (`32 GiB` cache) | **`1214` (Wave 45.3)** | `128K` | **`388.6`** (`161.13 v/s` · `6.191 ms`) | **`906.8`** (`101.36 v/s` · `9.843 ms`) | **`1,281.5`** (`74.00 v/s` · `13.488 ms`) | **`1,807.4`** (`53.03 v/s` · `18.854 ms`) |
 
 ---
 
-### 4. `nsys` Kernel-Level Verification & Exit Gates
+### 4. Nsight Systems (`nsys`) & GPU Step Timing Highlights
 
-- **Live KV Capacity (`1214`):** **`2,436,352` tokens** (`6.2 GiB` KV · `578` shared snapshot slots · `92.14 GiB/GPU` resident · `125` CUDA graphs · `5,695` kernels).
-- **`nsys` 128K 600W Prefill (`1214` W45.3):** `1,620.1 ms` GPU span (`80,944` GPU tok/s, `0.01 ms` rank skew across all 3 GPUs; `dense_gemm + nvjet` **`76.1 ms/chunk`** vs `88.4 ms/chunk` on Wave 44.1 across the 7 full `18,432`-tok chunks, **`-12.3 ms/chunk`**).
-- **`nsys` 32K C=1 450W Decode (`1214` vs `1017` W45.3):** `W4A8PersistentLayer` **`96.5 µs`** vs `98.5 µs` 3-GPU mean (`98.6 µs` dev 0; **`-2.0 µs/layer`**), `DenseGemmKernel` **`15.4 µs`** vs `15.7 µs`, `H24Decode` **`10.6 µs`** vs `10.8 µs`.
-- **Exit Gates (`1214` & `1017`):** Cold smoke PASS · `PREFILL4608` 4/4 PASS (`153–164 ms`) · First-token logit parity PASS (`dlp=0.000000`) · **84-wave concurrency stress (`764` reqs, `61,744` gen tok, `0` errors)** · **`XID_DELTA=0`** across export, cert, `nsys`, and all 3 eval suites.
+Full 3-GPU node-level `nsys` kernel breakdowns, chunk-by-chunk timelines, cross-wave SQLite deltas, and Prometheus decode step telemetry are documented in **[NSYS_PROFILE.md](./NSYS_PROFILE.md)**.
+
+- **`128K` Cold Prefill (`600 W OC`, `1214` W45.3):** **`1,620.06 ms`** active GPU span (`80,944` GPU tok/s; **`0.009 ms`** inter-GPU rank skew across all 3 GPUs; `+6.9 ms` host+HTTP gap; `12–24 µs` steady-state inter-chunk gaps). `Prefill128x256 + nvjet` averages **`76.08 ms/chunk`** on GPU 0 (**`-12.31 ms/chunk`** vs `88.39 ms/chunk` on Wave 44.1 across the 7 full `18,432`-tok chunks; `82.76` vs `94.94 ms/chunk` 3-GPU mean). `45.85 GB/GPU` of PCIe Gen5 P2P DMA is `~91%` hidden behind compute (`98.2%–98.8%` total GPU+DMA active union).
+- **`32K C=1` Decode (`450 W OC`, `1214` W45.3):** Pure decode GPU span **`698.78 ms`** (`0.002 ms` rank skew); 43-layer verify+draft step mean **`5.969 ms`** (`5.960 ms` at `verify M=4`, **`-109 µs/step`** vs Wave 44.1's `6.069 ms`; `12.5 µs` median host gap; `99.70%` kernel-active union with `1.28×` PDL/multi-stream overlap).
+  - **`W4A8PersistentLayerMegakernel`:** **`96.48 µs`** 3-GPU mean across all 43 layers (`96.47 / 96.57 / 96.40 µs` on GPUs 0/1/2 — **`-1.99 µs/layer`** vs `98.47 µs` on `1017` W45.3; `98.81 µs` main 40 layers, `74.54 µs` 3 DSpark draft layers; `54.9%` of cumulative decode kernel time).
+  - **Other key decode kernels (3-GPU mean):** `DenseGemm q_b` **`15.39 µs`** (`15.32 µs` GPU 0), `DenseGemm qkv_a (split-K=5)` **`7.35 µs`**, `reduce_norm_mxfp8` **`7.56 µs`**, `H24Decode` primary `h24_split` **`10.63 µs`** (`10.57 µs` GPU 0), `DSAFusedIndexerKernel` **`11.17 µs`**, `nvjet` Target LM Head **`225.07 µs`**, fused `_verify_metadata_pack_kernel` **`1.17 µs`**, Engram `MXFP8MultiRowTCGemv` halved from `1,600 → 800` CTAs.
+- **Sustained GPU Duty Cycle (`450 W OC`, `32K` & `128K`, `C=1..16`):**
+  - **RAM Engram:** **`99.77%–99.90%`** GPU active duty cycle (`10–26 µs` inter-step host gap) across all 8 cells (`5.927–18.433 ms/step` at `32K`, `6.050–18.420 ms/step` at `128K`).
+  - **NVMe Disk Engram (`32 GiB` cache):** **`99.76%–99.98%`** GPU active duty cycle with **`0.0 ms`** `embedding_readiness_nanoseconds` stall across all 8 cells (`6.255–18.907 ms/step` at `32K`, `6.191–18.854 ms/step` at `128K`).
+- **Live KV Capacity & Exit Gates (`1214` & `1017`):** **`2,436,352` live KV tokens** (`6.2 GiB` KV · `578` shared snapshot slots · `92.14 GiB/GPU` resident · `125` CUDA graphs · `5,695` kernels) · Cold smoke PASS · `PREFILL4608` 4/4 PASS (`153–164 ms`) · First-token logit parity PASS (`dlp=0.000000`) · **84-wave concurrency stress (`764` reqs, `61,744` gen tok, `0` errors)** · **`XID_DELTA=0`** across export, cert, `nsys`, and all 3 eval suites.
