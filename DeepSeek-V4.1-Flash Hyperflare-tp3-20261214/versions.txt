@@ -1,0 +1,56 @@
+# Versions used for the DeepSeek-V4.1-Flash Hyperflare-tp3-20261214 (Wave 45.3) build and measurements.
+
+NVIDIA driver            615.71.09
+CUDA toolkit             13.3 (/usr/local/cuda, V13.3.73); CUDA 13.1+ required for SM120 CuTe DSL megakernels
+Python (.venv)           3.12.13 (uv-managed)
+torch                    2.14.1+cu132
+triton                   3.8.0
+nvidia-cutlass-dsl       4.7.1
+flashinfer-python        0.7.1 (overlaid by b12x from local-inference-lab/flashinfer + flashinfer-wave45.3.patch)
+safetensors              0.8.0
+rustc / cargo            1.93.1 (01f6ddf75)
+
+Checkpoints tested (100% identical architecture, config.json, tokenizer_config.json, and 96,085-key safetensors layout):
+  DeepSeek-V4.1-Flash-1214   deepseek-ai/DeepSeek-V4.1-Flash-1214 (476 GiB, native MXFP4 MoE + native FP8 Engram)
+  DeepSeek-V4.1-Flash-1017   deepseek-ai/DeepSeek-V4.1-Flash-1017 (476 GiB, native MXFP4 MoE + native FP8 Engram)
+
+Repositories (Wave 45.3 / 2026-12-14, tag wave45.3-certified; clean upstream-aligned stack, zero recipe/b12x env vars):
+  hyperflare-inference (flare-core)
+    Upstream base:  https://github.com/NVIDIA/hyperflare-inference @ 1204b6d1e03941487feb877e937a622cb47aea5b
+    Wave 45.3 HEAD: c705e7a36b10a6445a65c3ffdf59d6a62b515daa (53 commits ahead)
+    Patch:          tp3-patches/flare-core-wave45.3.patch
+    SHA256:         2b1ccf7b441710c17e7ec130acec645503a1761295989c0b1271632b1c8b318d
+    Upstream PRs:   NVIDIA/hyperflare-inference #1058, #1060, #1063 (draft), #1085, #1086, #1087
+    Key additions:
+      - Always-on export workspace pruning, trial graph pools, allocation-boundary disposable memset (#1058)
+      - Policy-honoring private anonymous Engram RAM mappings (#1060) + FLARE_ENGRAM_RAM_TABLES/LAYERS + FLARE_ENGRAM_TABLES_DIR
+      - LazyGraph eviction_immunity + round-robin prewarm at DEFAULT_LAZY_PREFILL_CACHE_SLOTS=16 (2,436,352 KV on 1214)
+      - Scheduler guards (#1085), lazy endpoint-bounded PrefixHistory (#1086), zero-copy HTTP identity body (#1087)
+
+  flashinfer (b12x)
+    Upstream base:  https://github.com/local-inference-lab/flashinfer @ 068de258d189fce487505cdfe032e6ab9f052d1c
+    Wave 45.3 HEAD: d51c04e7b149474b2deed38f83e78329840ccbd0 (50 commits ahead)
+    Patch:          tp3-patches/flashinfer-wave45.3.patch
+    SHA256:         7b62f14c318c3bf335ad182dbc6a0556ba343cf3b8cfb09aa0b42e6e633b2761
+    Upstream PRs:   local-inference-lab/flashinfer #476, #477, #478, #479, #480, #481
+    Key additions:
+      - Native CuTe DSL persistent W4A8 megakernels, canonical presplit weight packs, dynamic SM reservation fixes (#478/#479)
+      - Stream-K consumer PDL + rem_tiles bounds (#480), strided mla_compress VG + PCIe DMA .cs (#476), split-lagged mHC (#477)
+      - Lossless SM120 prefill tuning (#481) + pure Wave 44.1 prefill defaults (DEEP_CTX_QT11_C2_MIN_KV_LEN=276480, short-K DP guard, mhc_default_res_cs_store > 48 MiB)
+      - Wave 45 decode wins: T1.2 MXFP8MultiRowTCGemv RoPE pin on DSA index_q, T1.4 pure-SWA kv_ready_before_pdl, T2.2b SM120 huge-N Engram n_per_cta=32 split_k=1 (M<=8, N>=16384)
+
+  hyperflare-recipes
+    Upstream base:  https://github.com/local-inference-lab/hyperflare-recipes @ f682ea6ce61e1eb55458686ded4ee0c1a21a5735
+    Wave 45.3 HEAD: e5c761fe02401a8e50387c3f7ce44aba259f4f12 (85 commits ahead)
+    Patch:          tp3-patches/hyperflare-recipes-wave45.3.patch
+    SHA256:         e5d086c925c1fb4e33f37053e4c201624546b5254c849890e7ea00395f482fc0
+    Upstream prereqs: local-inference-lab/hyperflare-recipes #281, #282, #283, #284, #285, #303
+    Key additions:
+      - Pure CLI + typed DeepSeek41TP3Policy (zero recipe/b12x env vars), pure-GPU zero-ABI Triton HostRowGather (#285)
+      - Canonical LCM resident MXFP4 CSF (csf_32x2_v1) weight sharing (#303) — saves ~4.2 GiB/GPU (~12.6 GiB total) VRAM losslessly
+      - Staged compilation (#284), _FFNDirectDstOp >= 12288, flags=9 (USE_NODE_PRIORITY), sh_dn < 4608
+      - Wave 45 decode wins: T2.2c deferred start_prepare_main past target.run/WordExchange, T2.4 fused _verify_metadata_pack_kernel (Metadata.pack_verify)
+
+Exported package compatibility:
+  - Verified zero-ABI compatible with stock upstream `flare` (`flare inspect` passes cleanly on unmodified upstream `flare-main`).
+  - Serving with the Wave 45.3 `flare` binary unlocks the full 2,436,352 KV cache (16 lazy prefill slots) and interactive scheduler flags.
