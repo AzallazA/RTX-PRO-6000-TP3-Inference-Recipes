@@ -1,3 +1,4 @@
+<!-- Version 2026-12-15. Optional V4.1 tool argument grounding fix. -->
 # Exporting & Serving DeepSeek-V4.1-Flash (1214 / 1017) TP=3 — 20261214 (Wave 45.3)
 
 This release is a **clean, upstream-aligned Wave 45.3 stack** built over NVIDIA Hyperflare (`flare-core`), `local-inference-lab/flashinfer` (`b12x`), and `local-inference-lab/hyperflare-recipes` — with **zero recipe/b12x tuning env vars** (pure CLI + typed `DeepSeek41TP3Policy`), **lossless `csf_32x2_v1` MXFP4 expert scale compression** baked in automatically during export (`~4.2 GiB/GPU` / `~12.6 GiB` total VRAM saved), and **100% drop-in support for both `DeepSeek-V4.1-Flash-1214` and `DeepSeek-V4.1-Flash-1017`**.
@@ -52,6 +53,8 @@ git -C hyperflare-recipes apply "$RECIPE_DIR/tp3-patches/hyperflare-recipes-wave
 ---
 
 ## 3. Build `flare` CLI + `flare_heliopause` Extension & `b12x` Overlay
+
+If you replay assistant tool calls containing visual grounding markers, you can apply the [optional V4.1 encoding fix](tp3-patches/grounding/README.md) before building the CLI. Skip it to reproduce the published Wave 45.3 build unchanged.
 
 ```bash
 # 1. Build Wave 45.3 flare serving binary

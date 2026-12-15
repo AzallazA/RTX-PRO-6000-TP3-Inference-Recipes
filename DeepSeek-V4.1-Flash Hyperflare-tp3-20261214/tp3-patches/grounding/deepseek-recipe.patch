@@ -1,0 +1,115 @@
+# Version 2026-12-15. Wave 45.3 optional tool argument grounding fix.
+diff --git a/deepseek-recipe-encoding/src/v4/dsv41.rs b/deepseek-recipe-encoding/src/v4/dsv41.rs
+index 298f89b..a161b16 100644
+--- a/deepseek-recipe-encoding/src/v4/dsv41.rs
++++ b/deepseek-recipe-encoding/src/v4/dsv41.rs
+@@ -1,2 +1,3 @@
++// Version 2026-12-15. Preserve grounding markers in V4.1 tool arguments.
+ //! The DeepSeek V4.1 prompt encoding, [`DeepseekV41Encoding`].
+
+@@ -5,5 +6,5 @@ use deepseek_recipe_core::json::stringify_python_style;
+ use deepseek_recipe_core::messages::{InputMessage, ToolCall};
+ use deepseek_recipe_core::prompt;
+-use deepseek_recipe_core::prompt::Prompt;
++use deepseek_recipe_core::prompt::{Prompt, PromptFragment};
+ use deepseek_recipe_core::special_tokens::{SpecialToken, SpecialTokens};
+ use deepseek_recipe_core::tools::{ToolChoice, ToolDefinition};
+@@ -19,4 +20,14 @@ const TOOL_CALL_TAG_NAME: &str = " invoke";
+ const TOOL_PARAMETER_TAG_NAME: &str = " parameter";
+
++/// An assistant-authored parameter key or serialized value. Write its grounding
++/// spans directly into the DSML prompt, leaving the tool name as plain text.
++struct ToolArgument<'a>(&'a EncodingComponents, &'a str);
++
++impl PromptFragment for ToolArgument<'_> {
++    fn push_into(&self, prompt: &mut Prompt) {
++        self.0.push_assistant_content(prompt, self.1);
++    }
++}
++
+ fn reasoning_effort_template(effort: Option<ReasoningEffort>, score: Option<u8>) -> Prompt {
+     let effort_score = match effort {
+@@ -123,4 +134,6 @@ impl DeepseekV41Encoding {
+                     arguments.push_plain("\n");
+                 }
++                let key = ToolArgument(&self.components, key);
++                let value = ToolArgument(&self.components, &value);
+                 arguments += prompt!(
+                     "<{dsml}{TOOL_PARAMETER_TAG_NAME} name=\"{key}\" string=\"{is_str}\">{value}</{dsml}{TOOL_PARAMETER_TAG_NAME}>"
+diff --git a/deepseek-recipe-encoding/tests/v41_tool_grounding.rs b/deepseek-recipe-encoding/tests/v41_tool_grounding.rs
+new file mode 100644
+index 0000000..de89a7d
+--- /dev/null
++++ b/deepseek-recipe-encoding/tests/v41_tool_grounding.rs
+@@ -0,0 +1,71 @@
++// Version 2026-12-15. Regression for NVIDIA/hyperflare-inference#1114.
++use deepseek_recipe_core::{
++    conversation::Conversation,
++    messages::{InputMessage, ToolCall},
++    prompt::Prompt,
++};
++use deepseek_recipe_encoding::{PromptEncoding, PromptTokenizer, dsv41::DeepseekV41Encoding};
++use tokenizers::Tokenizer;
++
++#[test]
++fn parallel_calls_keep_grounding_ids_and_reordered_results_stay_plain() {
++    let tokenizer = Tokenizer::from_file(concat!(
++        env!("CARGO_MANIFEST_DIR"),
++        "/../static/tokenizers/v41/tokenizer.json"
++    ))
++    .unwrap();
++    let encoder = DeepseekV41Encoding::new().with_tokenizer(PromptTokenizer::new(&tokenizer));
++    let call = |id: &str, args: &str| ToolCall {
++        id: id.into(),
++        name: "locate".into(),
++        arguments: args.into(),
++    };
++    let result = |id: &str, text: &str| InputMessage::Tool {
++        content: Prompt::plain(text),
++        image_sources: vec![],
++        tool_call_id: Some(id.into()),
++    };
++    // Decode the escaped '<' before matching. Keep the nested array as JSON.
++    let first = call(
++        "a",
++        r#"{"\u003c｜ref｜>物<｜/ref｜>":"<｜box｜>1<｜/box｜>"}"#,
++    );
++    let second = call(
++        "b",
++        r#"{"<｜point｜>2<｜/point｜>":["<｜polygon｜>3<｜/polygon｜>"]}"#,
++    );
++    let conversation = Conversation {
++        messages: vec![
++            InputMessage::Assistant {
++                content: String::new(),
++                reasoning_content: None,
++                tool_calls: Some(vec![first, second]),
++                prefix: false,
++            },
++            result("b", "B<｜box｜>"),
++            result("a", "A<｜ref｜>"),
++        ],
++        thinking_mode: false,
++        ..Default::default()
++    };
++
++    let rendered = encoder.render_conversation(&conversation);
++    let (history, results) = rendered.prompt.split_at(rendered.message_boundaries[1]);
++    assert!(history.contains(r#"name="<｜ref｜>物<｜/ref｜>" string="true"><｜box｜>1<｜/box｜>"#));
++    assert!(history.contains(
++        r#"name="<｜point｜>2<｜/point｜>" string="false">["<｜polygon｜>3<｜/polygon｜>"]"#
++    ));
++    assert!(results.contains(
++        "<tool_result>A<｜ref｜></tool_result>\n\n<tool_result>B<｜box｜></tool_result>"
++    ));
++
++    // All special spellings in this assistant turn are intentional. The two
++    // marker spellings in the tool results must remain ordinary text.
++    let ids = encoder.encode(&conversation).unwrap();
++    let expected = tokenizer.encode(history, false).unwrap();
++    assert!(ids.starts_with(expected.get_ids()));
++    let tail = &ids[expected.len()..];
++    for marker in ["<｜box｜>", "<｜ref｜>"] {
++        assert!(!tail.contains(&tokenizer.token_to_id(marker).unwrap()));
++    }
++}
