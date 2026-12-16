@@ -1,0 +1,54 @@
+# Versions — DeepSeek-V4.1-Flash-1214 Hyperflare TP=3 DCP=3 (Wave 47.3 / 2026-12-16)
+
+NVIDIA driver            615.71.09
+CUDA toolkit             13.3 (/usr/local/cuda, V13.3.73); CUDA 13.1+ required for SM120 CuTe DSL megakernels
+Python (.venv)           3.12.13 (uv-managed)
+torch                    2.14.1+cu132
+triton                   3.8.0
+nvidia-cutlass-dsl       4.7.1
+flashinfer-python        0.7.1 (overlaid by b12x from local-inference-lab/flashinfer + flashinfer-wave47.3.patch)
+safetensors              0.8.0
+rustc / cargo            1.93.1
+
+Checkpoint tested:
+  DeepSeek-V4.1-Flash-1214   deepseek-ai/DeepSeek-V4.1-Flash-1214 (476 GiB, native MXFP4 MoE + native FP8 Engram)
+
+Repositories (Wave 47.3 / 2026-12-16, branch wave47-dcp3; clean upstream-aligned stack, zero recipe/b12x env vars):
+
+  hyperflare-inference (flare-core)
+    Upstream base:  https://github.com/NVIDIA/hyperflare-inference @ c9c0c36410adef787062a47f178e0089035dab3e
+    Wave 47.3 HEAD: 5982e54167eff9aba72b75f897ad96c3035b680d (55 commits ahead)
+    Patch:          tp3-patches/flare-core-wave47.3.patch
+    SHA256:         652b23eadb628459a5bf686e7073ba62c17513a4f25c0cfde832540546bc9861
+    Key additions:
+      - Architecture B DCP=2/3/4 (PAGE_TOKENS=256/384/512) catalog, scheduler, prefix-cache, and checkpoint support
+      - LazyGraph deferred CUDA graph cache (16 prefill / 24 spec slots; DCP-safe 13/8 MiB/slot reserve caps) + -split-ctx<N> support
+      - x86_64 MONITORX/MWAITX + UMONITOR/UMWAIT coherent host waits with SeqCst wake_seq (58-64C CPU)
+      - Ds41FastTokenizer (1,112,064 Unicode scalars bit-exact + ignore_merges guard), EncodeWorkerPool
+      - Guarded disjoint 2-frame Init -> Chunk0 pipelining + ReadinessTimings(enabled=False)
+      - FLARE_ENGRAM_TABLES_DIR and per-table FLARE_ENGRAM_RAM_TABLES/FLARE_ENGRAM_RAM_LAYERS
+      - Optional experimental --elastic-scratch-vmm (DEFAULT OFF; 48 MiB hardened decode slack, poisoned guard, Init shrink eviction)
+
+  flashinfer (b12x)
+    Upstream base:  https://github.com/local-inference-lab/flashinfer @ 03328b4a663864ef233962fa633f28043ef5acdd
+    Wave 47.3 HEAD: 3b8a9bdb6c5b52e41e9794bbd16d804677c9813e (58 commits ahead)
+    Patch:          tp3-patches/flashinfer-wave47.3.patch
+    SHA256:         aad9e269397075205ca1d255c31659cfeb958c689b197b29d54f574f61e20ccf
+    Key additions:
+      - 188-CTA Sender-Push PCIeDCPKVGather v2 with parallel page-table resolution and ping-pong slot alternation
+      - FI #540 prefill_mg IO mbarrier guard, FI #547 pipelined MXFP8/WO-A TC-GEMV, FI #551 256-bit GEMV & paged decode
+      - FI #548 last-CTA PDL guard on ReadOnlyFnFusedM18 + sibling last-CTA PDL guards on GroupedWoaTCGemvKernel & FusedTensorCoreSigmoidRouterKernel
+      - ClusterMhcPostYNorm use_pdl launch_dependents guard
+      - W4A8 canonical_presplit (0-PRMT FP4 unpack), SM120 consumer PDL defaults, kv_ready_before_pdl plumbing, add3_load_cs/add3_store_cs=True
+
+  hyperflare-recipes
+    Upstream base:  https://github.com/local-inference-lab/hyperflare-recipes @ 58c86ad8f931b2b603a00323cc8a009b7f67c981
+    Wave 47.3 HEAD: ef156d42246f25ff9648d4faf6bd29dbdb91e6ff (74 commits ahead)
+    Patch:          tp3-patches/hyperflare-recipes-wave47.3.patch
+    SHA256:         0db28b80cd7212985d142e03b1f63d99dc7e4b5c7ca4e28b0ce4cb98b3a7eff2
+    Key additions:
+      - Architecture B DCP=2/3/4 (--dcp / --dcp-degree N; GROUP_TOKENS=16, page_tokens=256/384/512, TP=4 DCP=2 mirrored {0,1}/{2,3} subgroups via PeerStorage.for_group + coordinator.register_group, 4-source Active-KV prefill recon, 1-kernel Triton L20 ballot-compact, PreparedOwnerTopK)
+      - Zero-ABI VRAM diet (cuBLAS aux trim, 1-row VP vocab, exact 2 MiB small_peer_slab, declaration pool flush, dspark hoisted mega_workspace)
+      - Full 40+3L W4A8PersistentLayerMegakernel + canonical_presplit + early_release_dependents
+      - Zero wait_pdl=False callers; fixed _verify_metadata_pack_kernel; upstream d68b1fbb join_mhc_fn_sinkhorn mutates_args guard
+      - Unconditional target.wait_stream(main) on P2P side streams + active_steps > 0 draft guard
