@@ -1,0 +1,74 @@
+╭──────────────────────────── NVIDIA P2P Override ─────────────────────────────╮
+│ Effective: yes                                                               │
+│ Configured file: yes (/etc/modprobe.d/nvidia-p2p-override.conf)              │
+│ Runtime: ForceP2P=0x11; RMForceP2PType=1; RMPcieP2PType=2;                   │
+│ GrdmaPciTopoCheckOverride=1; EnableResizableBar=1; DmaRemapPeerMmio=1        │
+╰──────────────────────────────────────────────────────────────────────────────╯
+╭─────────────────────────────── Configuration ────────────────────────────────╮
+│ LAVD Context Consistency Test                                                │
+│ Model: DeepSeek-V4.1-Flash @ 127.0.0.1:15016                                 │
+│ Prompt: profile:lavd-test                                                    │
+│ Concurrency: 8                                                               │
+│ Measured runs: 20 | Max tokens: 100000                                       │
+│ Scoring: EXACT / NEAR / FAIL numeric pair                                    │
+│ Sampling: temperature 1, top_p 1, seed 103 + run index, reasoning_effort max │
+│ | Watchdog: stall 600s, wall-clock off                                       │
+╰──────────────────────────────────────────────────────────────────────────────╯
+
+╭────────────────────────────── Completion Stats ──────────────────────────────╮
+│ LAVD Context Consistency Test                                                │
+│ Arithmetic is intentionally simple; the test checks whether the model keeps  │
+│ a long structured context consistent, finds human data-entry errors, applies │
+│ the repair rule, and returns the final ticket count and hours. Built-in      │
+│ profile run at fixed concurrency C=8.                                        │
+╰──────────────────────────────────────────────────────────────────────────────╯
+Profile                               
+╭────────────────┬───────────────────╮
+│ field          │ value             │
+├────────────────┼───────────────────┤
+│ profile        │ lavd-test         │
+│ prompt         │ profile:lavd-test │
+│ prompt chars   │ 48,302            │
+│ requested runs │ 20                │
+│ concurrency    │ 8                 │
+│ max tokens     │ 100000            │
+│ scoring        │ ledger_lavd       │
+│ expected       │ 72, 46            │
+│ prompt sha256  │ 5c83674d5f0fd2a7  │
+│ dataset sha256 │ 612f8041bbca048c  │
+╰────────────────┴───────────────────╯
+╭───────────────────────── Whole-run GPU Power ─────────────────────────╮
+│ avg 1,130 W | max 1,336 W | limit 1,350 W | over 4m 23s | 116 samples │
+╰───────────────────────────────────────────────────────────────────────╯
+Concurrency Results                                                             
+╭───┬────────┬────────────┬──────┬─────────┬──────────┬──────────┬─────────┬───╮
+│ … │ done/… │      score │ sta… │ output… │ output … │ aggrega… │ avg re… │ … │
+├───┼────────┼────────────┼──────┼─────────┼──────────┼──────────┼─────────┼───┤
+│ 8 │  20/20 │ EXACT 20 … │ ★★★… │  20,178 │   23,688 │    226.3 │    93.1 │ … │
+╰───┴────────┴────────────┴──────┴─────────┴──────────┴──────────┴─────────┴───╯
+Selected C=8                                      
+╭────────────────────────────┬───────────────────╮
+│ metric                     │             value │
+├────────────────────────────┼───────────────────┤
+│ completed                  │             20/20 │
+│ score                      │ EXACT 20 / FAIL 0 │
+│ stars                      │     ★★★★★★★★★★ 👍 │
+│ pass rate                  │    100.0% (20/20) │
+│ hit max_tokens             │                 0 │
+│ completion tokens avg      │            20,718 │
+│ completion tokens p50      │            20,178 │
+│ completion tokens p90      │            23,688 │
+│ completion tokens p99      │            25,130 │
+│ elapsed avg                │             93.1s │
+│ TTFT avg                   │             1.51s │
+│ aggregate gen tok/s        │             226.3 │
+│ mean per-request gen tok/s │             229.2 │
+╰────────────────────────────┴───────────────────╯
+Interpretation: EXACT means the parsed ticket/hour totals are exactly 72, 46.0. 
+NEAR means both count and hours are within the configured tolerance; FAIL means 
+the answer was unparseable or outside tolerance. The 10-slot quality bar is a 
+rounded distribution: ★=EXACT, ☆=NEAR, ✕=FAIL.
+
+Results saved to 
+/home/aabduh/bench-results/ds41-wave47-dcp3/qual_hotel_lavd/w47_3_dcp3_v2_lavd.j
+son

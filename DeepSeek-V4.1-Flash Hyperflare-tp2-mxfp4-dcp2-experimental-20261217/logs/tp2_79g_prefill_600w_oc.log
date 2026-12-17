@@ -1,0 +1,57 @@
+╭──────────────────────────── NVIDIA P2P Override ─────────────────────────────╮
+│ Effective: yes                                                               │
+│ Configured file: yes (/etc/modprobe.d/nvidia-p2p-override.conf)              │
+│ Runtime: ForceP2P=0x11; RMForceP2PType=1; RMPcieP2PType=2;                   │
+│ GrdmaPciTopoCheckOverride=1; EnableResizableBar=1; DmaRemapPeerMmio=1        │
+╰──────────────────────────────────────────────────────────────────────────────╯
+╭─────────────────────────────── Configuration ────────────────────────────────╮
+│ LLM Inference Benchmark                                                      │
+│ Model: DeepSeek-V4.1-Flash @ 127.0.0.1:15016                                 │
+│ Decode concurrency: [1, 2, 4, 8, 16, 32, 64, 128]                            │
+│ Decode contexts: ['0', '16k', '32k', '64k', '128k']                          │
+│ Decode: skipped (--prefill-only) | Max tokens: 8192                          │
+│ Pre-decode warmup: C=1 max-runnable context for 3s                           │
+│ Exact-loop guard: enabled | Output preview: unavailable in plain mode        │
+│ Prefill-only: standalone cold profile (auto) | Sustained decode: 0 cells     │
+╰──────────────────────────────────────────────────────────────────────────────╯
+Engine: Flare (detected from metrics)  Models: ['DeepSeek-V4.1-Flash']
+KV cache budget (Flare metrics): 8,155,392 tokens
+Max running requests: 80 (dropped C=128)
+Model context length: 1,048,576 tokens
+Prefill tests: standalone cold profile ['8k', '32k', '64k', '128k', '256k']
+Calibrating padding text (run=iyoebwtovpgw, up to 256k)...
+  Token targeting: single-point estimate from 8k (use --token-targeting exact 
+for /tokenize binary search)
+  Calibrated: 6.35 chars/token, wrapper=137 tok (cached, source=8k)
+  8k: 51,104 chars (8,188 tokens)
+  32k: 207,357 chars (32,766 tokens)
+  64k: 415,615 chars (65,532 tokens)
+  128k: 832,259 chars (131,068 tokens)
+  256k: 1,665,452 chars (262,137 tokens)
+Done.
+
+
+
+llm-decode-bench v0.9.2
+Prefill Speed (C=1, client ISL / TTFT)                                          
+                                                                                
+                                       Client                   PCIe rx/tx      
+  Context     Tokens   TTFT (s)         tok/s   Server tok/s           avg   N  
+ ────────────────────────────────────────────────────────────────────────────── 
+  8k           8,190       1.27         6,448      6,462 (6)    52124/9654   6  
+  32k        ~32,768       3.98         8,230      8,238 (3)   81650/15232   3  
+  64k         65,534       7.57         8,662      8,668 (2)   70156/15751   2  
+  128k       131,070      14.77         8,875      8,880 (1)   78087/16592   1  
+  256k      ~262,144      29.35         8,931      8,936 (1)   75836/20010   1  
+                                                                                
+Client tok/s = prompt_tokens / TTFT. Integrated scout rows come from the 
+prefix-cache scout request that decode needs anyway. Server tok/s is optional 
+Prometheus validation when the engine exports prefill counters and the exact 
+counter delta is uncontaminated; for vLLM this uses newly computed KV tokens and
+for HyperFlare/Helios this uses cold prefill tokens divided by non-speculative 
+GPU replay time.
+
+
+Results saved to 
+/home/aabduh/bench-results/ds41-wave47-tp2-mxfp4/cert_bench/tp2_79g_prefill_600w
+_oc.json

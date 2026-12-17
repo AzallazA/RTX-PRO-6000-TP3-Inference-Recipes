@@ -1,0 +1,3 @@
+1M_NEEDLE: prompt_tokens=988,795 completion_tokens=96 wall=0.26s client_tok_s=3,846,624
+  content='OBSIDIAN-1000K-74921'
+  reasoning_len=292 PASS=True

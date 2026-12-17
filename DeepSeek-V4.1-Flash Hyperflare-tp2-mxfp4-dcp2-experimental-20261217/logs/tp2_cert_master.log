@@ -1,0 +1,306 @@
+=== TP=2 MXFP4 Adaptive Residency + DCP=2 CERT & BENCH — XID_BEFORE=7 ===
+               total        used        free      shared  buff/cache   available
+Mem:           251Gi        24Gi       214Gi       368Mi       4.2Gi       226Gi
+Swap:          8.0Gi       8.0Gi        19Mi
+
+============================================================
+=== [tp2_79g_152g_hybrid_d7] Booting TP=2 MXFP4 DCP=2 (pool-vram=79G pool-ram=152G) ===
+============================================================
+[tp2_79g_152g_hybrid_d7] ready in 77s (pid=875940)
+[    OK    ] Verify core.  4 signatures · gb202-tp2-pool (pooled + async offload)  0.1s
+[ PENDING  ] Prepare execution.  0.0s
+[    OK    ] Prepare execution.  concurrency 16 · 19 lazy prefill (16 slots) + 60 lazy spec (24 slots, 342 MiB reserve)  1.6s
+[ PENDING  ] Prepare embedding tables.  0.0s
+[    OK    ] Prepare embedding tables.  5.7 GiB · hybrid (0/4 tables RAM, disk+RAM scales) · 16384 MiB row cache · lookahead prefetch  0.0s
+[ PENDING  ] Plan cache.  0.0s
+[    OK    ] Plan cache.  per GPU: 11.14 GiB loaded · 3.44 GiB cache budget · reserve 16MiB · 31857 KV pages · 964 shared snapshot slots  0.0s
+[ PENDING  ] Allocate cache.  0.0s
+[    OK    ] Allocate cache.  6.9 GiB · 8155392 KV tokens · 964 shared snapshot slots · limited by memory  0.2s
+[ PENDING  ] Prepare async transfers.  pinning 152.0 GiB host pool  10.0s
+[ PENDING  ] Prepare async transfers.  pinning 152.0 GiB host pool  20.0s
+[    OK    ] Prepare async transfers.  2 channels · 158.00 GiB VRAM pool · 152.00 GiB RAM pool · 268.95 GiB extents (RAM offload)  21.6s
+[    OK    ] Startup complete.  76.1s
+0, 96867 MiB, 475 MiB, 450.00 W, 34
+1, 96865 MiB, 477 MiB, 450.00 W, 37
+flare_total_kv_pages 31857
+flare_total_kv_tokens 8155392
+=== [1.1] Coherence + 32K Prefix Resume + 256K Exact Needle + Adaptive Topic Switch ===
+COHERENCE: content='1813' reasoning_len=60 usage={'prompt_tokens': 44, 'completion_tokens': 30, 'total_tokens': 74, 'prompt_tokens_details': {'cached_tokens': 0}, 'completion_tokens_details': {'reasoning_tokens': 26}} (0.67s)
+NEEDLE_32K_COLD: content='ZEBRA-7491' usage={'prompt_tokens': 7562, 'completion_tokens': 35, 'total_tokens': 7597, 'prompt_tokens_details': {'cached_tokens': 0}, 'completion_tokens_details': {'reasoning_tokens': 27}} (1.23s)
+NEEDLE_32K_RESUME: content='7491' usage={'prompt_tokens': 7568, 'completion_tokens': 35, 'total_tokens': 7603, 'prompt_tokens_details': {'cached_tokens': 0}, 'completion_tokens_details': {'reasoning_tokens': 31}} (1.23s)
+NEEDLE_256K_COLD: content='SAPPHIRE-256K-90314' rlen=208 usage={'prompt_tokens': 192064, 'completion_tokens': 64, 'total_tokens': 192128, 'prompt_tokens_details': {'cached_tokens': 1}, 'completion_tokens_details': {'reasoning_tokens': 52}} (17.62s)
+TOPIC_PYTHON: ok=True content_len=1204 rlen=6638 comp_tok=1902 (14.84s, 128.2 tok/s)
+TOPIC_RUST: ok=True content_len=0 rlen=14711 comp_tok=4096 (27.74s, 147.7 tok/s)
+TOPIC_MATH: ok=True content_len=316 rlen=404 comp_tok=286 (2.84s, 100.9 tok/s)
+=== [1.2] Quality Gates: HOTEL (60) + LAVD (20) + VISION (24) ===
+--- Running hotel (60 runs, C=8) ---
+[TP2 79G] HOTEL: 60/60 exact (expected 60) | wrong=0 | trunc=0 | errs=0 | wrong_details=[]
+--- Running lavd (20 runs, C=8) ---
+[TP2 79G] LAVD: 20/20 exact (expected 20) | wrong=0 | trunc=0 | errs=0 | wrong_details=[]
+--- Running VISION (24) ---
+
+=== 5. VISION MULTIMODAL CHECK (24 Requests @ C=4) ===
+  Vision: 24/24 PASS in 6.23s | fails=[]
+
+Wrote /home/aabduh/bench-results/ds41-wave47-tp2-mxfp4/cert_bench/tp2_79g_vision.json
+=== [1.3] Benchmarks (79G/152G Hybrid, MTP=7 adaptive) ===
+--- 600W STOCK Cold Prefill (8k,32k,64k,128k,256k) ---
+╭──────────────────────────── NVIDIA P2P Override ─────────────────────────────╮
+│ Effective: yes                                                               │
+│ Configured file: yes (/etc/modprobe.d/nvidia-p2p-override.conf)              │
+│ Runtime: ForceP2P=0x11; RMForceP2PType=1; RMPcieP2PType=2;                   │
+│ GrdmaPciTopoCheckOverride=1; EnableResizableBar=1; DmaRemapPeerMmio=1        │
+╰──────────────────────────────────────────────────────────────────────────────╯
+╭─────────────────────────────── Configuration ────────────────────────────────╮
+│ LLM Inference Benchmark                                                      │
+│ Model: DeepSeek-V4.1-Flash @ 127.0.0.1:15016                                 │
+│ Decode concurrency: [1, 2, 4, 8, 16, 32, 64, 128]                            │
+│ Decode contexts: ['0', '16k', '32k', '64k', '128k']                          │
+│ Decode: skipped (--prefill-only) | Max tokens: 8192                          │
+│ Pre-decode warmup: C=1 max-runnable context for 3s                           │
+│ Exact-loop guard: enabled | Output preview: unavailable in plain mode        │
+│ Prefill-only: standalone cold profile (auto) | Sustained decode: 0 cells     │
+╰──────────────────────────────────────────────────────────────────────────────╯
+Engine: Flare (detected from metrics)  Models: ['DeepSeek-V4.1-Flash']
+KV cache budget (Flare metrics): 8,155,392 tokens
+Max running requests: 80 (dropped C=128)
+Model context length: 1,048,576 tokens
+Prefill tests: standalone cold profile ['8k', '32k', '64k', '128k', '256k']
+Calibrating padding text (run=ymhctkpeanbp, up to 256k)...
+  Token targeting: single-point estimate from 8k (use --token-targeting exact 
+for /tokenize binary search)
+  Calibrated: 6.35 chars/token, wrapper=137 tok (cached, source=8k)
+  8k: 51,104 chars (8,188 tokens)
+  32k: 207,357 chars (32,766 tokens)
+  64k: 415,615 chars (65,532 tokens)
+  128k: 832,259 chars (131,068 tokens)
+  256k: 1,665,452 chars (262,137 tokens)
+Done.
+
+
+
+llm-decode-bench v0.9.2
+Prefill Speed (C=1, client ISL / TTFT)                                          
+                                                                                
+                                       Client                   PCIe rx/tx      
+  Context     Tokens   TTFT (s)         tok/s   Server tok/s           avg   N  
+ ────────────────────────────────────────────────────────────────────────────── 
+  8k           8,190       1.35         6,088      6,101 (6)   57715/12573   6  
+  32k        ~32,768       4.26         7,689      7,696 (3)   80612/17228   3  
+  64k         65,534       8.25         7,949      7,955 (2)   80366/18570   2  
+  128k       131,070      15.61         8,394      8,398 (1)   74802/16565   1  
+  256k      ~262,144      31.21         8,400      8,404 (1)   74742/18476   1  
+                                                                                
+Client tok/s = prompt_tokens / TTFT. Integrated scout rows come from the 
+prefix-cache scout request that decode needs anyway. Server tok/s is optional 
+Prometheus validation when the engine exports prefill counters and the exact 
+counter delta is uncontaminated; for vLLM this uses newly computed KV tokens and
+for HyperFlare/Helios this uses cold prefill tokens divided by non-speculative 
+GPU replay time.
+
+
+Results saved to 
+/home/aabduh/bench-results/ds41-wave47-tp2-mxfp4/cert_bench/tp2_79g_prefill_600w
+_stock.json
+--- 600W OC Cold Prefill (8k,32k,64k,128k,256k) ---
+╭──────────────────────────── NVIDIA P2P Override ─────────────────────────────╮
+│ Effective: yes                                                               │
+│ Configured file: yes (/etc/modprobe.d/nvidia-p2p-override.conf)              │
+│ Runtime: ForceP2P=0x11; RMForceP2PType=1; RMPcieP2PType=2;                   │
+│ GrdmaPciTopoCheckOverride=1; EnableResizableBar=1; DmaRemapPeerMmio=1        │
+╰──────────────────────────────────────────────────────────────────────────────╯
+╭─────────────────────────────── Configuration ────────────────────────────────╮
+│ LLM Inference Benchmark                                                      │
+│ Model: DeepSeek-V4.1-Flash @ 127.0.0.1:15016                                 │
+│ Decode concurrency: [1, 2, 4, 8, 16, 32, 64, 128]                            │
+│ Decode contexts: ['0', '16k', '32k', '64k', '128k']                          │
+│ Decode: skipped (--prefill-only) | Max tokens: 8192                          │
+│ Pre-decode warmup: C=1 max-runnable context for 3s                           │
+│ Exact-loop guard: enabled | Output preview: unavailable in plain mode        │
+│ Prefill-only: standalone cold profile (auto) | Sustained decode: 0 cells     │
+╰──────────────────────────────────────────────────────────────────────────────╯
+Engine: Flare (detected from metrics)  Models: ['DeepSeek-V4.1-Flash']
+KV cache budget (Flare metrics): 8,155,392 tokens
+Max running requests: 80 (dropped C=128)
+Model context length: 1,048,576 tokens
+Prefill tests: standalone cold profile ['8k', '32k', '64k', '128k', '256k']
+Calibrating padding text (run=iyoebwtovpgw, up to 256k)...
+  Token targeting: single-point estimate from 8k (use --token-targeting exact 
+for /tokenize binary search)
+  Calibrated: 6.35 chars/token, wrapper=137 tok (cached, source=8k)
+  8k: 51,104 chars (8,188 tokens)
+  32k: 207,357 chars (32,766 tokens)
+  64k: 415,615 chars (65,532 tokens)
+  128k: 832,259 chars (131,068 tokens)
+  256k: 1,665,452 chars (262,137 tokens)
+Done.
+
+
+
+llm-decode-bench v0.9.2
+Prefill Speed (C=1, client ISL / TTFT)                                          
+                                                                                
+                                       Client                   PCIe rx/tx      
+  Context     Tokens   TTFT (s)         tok/s   Server tok/s           avg   N  
+ ────────────────────────────────────────────────────────────────────────────── 
+  8k           8,190       1.27         6,448      6,462 (6)    52124/9654   6  
+  32k        ~32,768       3.98         8,230      8,238 (3)   81650/15232   3  
+  64k         65,534       7.57         8,662      8,668 (2)   70156/15751   2  
+  128k       131,070      14.77         8,875      8,880 (1)   78087/16592   1  
+  256k      ~262,144      29.35         8,931      8,936 (1)   75836/20010   1  
+                                                                                
+Client tok/s = prompt_tokens / TTFT. Integrated scout rows come from the 
+prefix-cache scout request that decode needs anyway. Server tok/s is optional 
+Prometheus validation when the engine exports prefill counters and the exact 
+counter delta is uncontaminated; for vLLM this uses newly computed KV tokens and
+for HyperFlare/Helios this uses cold prefill tokens divided by non-speculative 
+GPU replay time.
+
+
+Results saved to 
+/home/aabduh/bench-results/ds41-wave47-tp2-mxfp4/cert_bench/tp2_79g_prefill_600w
+_oc.json
+--- 450W OC Sustained Decode (32k,128k x C=1,4,8,16, 30s/cell) ---
+usage: llm_decode_bench.py [-h] [--host HOST] [--port PORT]
+                           [--api-key API_KEY] [--prompt PROMPT]
+                           [--prompt-file PROMPT_FILE]
+                           [--test-profile {checksum,checksum-3332,estonia,estonia-legacy,estonia-long,estonia-v1,estonia-v2,gpqa,gpqa-diamond,gpqa_diamond,gsm-8k,gsm8k,hotel,hotel-lights,lavd,lavd-test,ledger-lavd,lights,mmlu-pro,mmlu-pro-1000,mmlupro,needle,needle-checksum}]
+                           [--completion-stats]
+                           [--completion-stats-min-results COMPLETION_STATS_MIN_RESULTS]
+                           [--completion-stats-runs COMPLETION_STATS_RUNS]
+                           [--completion-stats-concurrency COMPLETION_STATS_CONCURRENCY]
+                           [--completion-stats-concurrency-levels COMPLETION_STATS_CONCURRENCY_LEVELS]
+                           [--completion-stats-probe-waves COMPLETION_STATS_PROBE_WAVES]
+                           [--completion-stats-min-improvement COMPLETION_STATS_MIN_IMPROVEMENT]
+                           [--completion-stats-patience COMPLETION_STATS_PATIENCE]
+                           [--completion-stats-auto-stop | --no-completion-stats-auto-stop]
+                           [--completion-stats-correct-regex COMPLETION_STATS_CORRECT_REGEX]
+                           [--completion-stats-score-source {final_answer,content,output}]
+                           [--completion-stats-save-text]
+                           [--completion-stats-no-prefill-scout]
+                           [--completion-stats-temperature COMPLETION_STATS_TEMPERATURE]
+                           [--completion-stats-top-p COMPLETION_STATS_TOP_P]
+                           [--completion-stats-seed COMPLETION_STATS_SEED]
+                           [--completion-stats-stall-timeout COMPLETION_STATS_STALL_TIMEOUT]
+                           [--completion-stats-request-timeout COMPLETION_STATS_REQUEST_TIMEOUT]
+                           [--reasoning-effort {none,minimal,low,medium,high,xhigh,max}]
+                           [--compare-baseline COMPARE_BASELINE]
+                           [--compare-candidate COMPARE_CANDIDATE]
+                           [--concurrency CONCURRENCY] [--contexts CONTEXTS]
+                           [--duration DURATION]
+                           [--request-count REQUEST_COUNT]
+                           [--warmup-request-count WARMUP_REQUEST_COUNT]
+                           [--run-burst]
+                           [--burst-request-count BURST_REQUEST_COUNT]
+                           [--burst-warmup-request-count BURST_WARMUP_REQUEST_COUNT]
+                           [--burst-requests-per-concurrency BURST_REQUESTS_PER_CONCURRENCY]
+                           [--max-tokens MAX_TOKENS]
+                           [--temperature TEMPERATURE]
+                           [--forced-token-id FORCED_TOKEN_ID]
+                           [--accept-len-ref ACCEPT_LEN_REF] [--resume]
+                           [--no-resume] [--coding-peak]
+                           [--coding-peak-runs CODING_PEAK_RUNS]
+                           [--coding-peak-max-tokens CODING_PEAK_MAX_TOKENS]
+                           [--coding-peak-prompt CODING_PEAK_PROMPT]
+                           [--coding-peak-temperature CODING_PEAK_TEMPERATURE]
+                           [--decode-warmup-seconds DECODE_WARMUP_SECONDS]
+                           [--cell-warmup-timeout-seconds CELL_WARMUP_TIMEOUT_SECONDS]
+                           [--prefill-duration PREFILL_DURATION]
+                           [--prefill-contexts PREFILL_CONTEXTS]
+                           [--prefill-metric PREFILL_METRIC]
+                           [--prompt-style {single,multi}]
+                           [--token-targeting {estimate,exact}]
+                           [--calibration-context CALIBRATION_CONTEXT]
+                           [--calibration-cache CALIBRATION_CACHE]
+                           [--no-calibration-cache]
+                           [--display-mode {screen,live,plain}]
+                           [--loop-detection | --no-loop-detection]
+                           [--refresh-rate REFRESH_RATE]
+                           [--hw-monitor-interval HW_MONITOR_INTERVAL]
+                           [--no-hw-monitor] [--hw-gpu-limit HW_GPU_LIMIT]
+                           [--p2pmark] [--p2pmark-only] [--p2pmark-detail]
+                           [--p2pmark-bin P2PMARK_BIN]
+                           [--p2pmark-mode {all,bandwidth,latency,allreduce}]
+                           [--p2pmark-size-mb P2PMARK_SIZE_MB]
+                           [--p2pmark-iters P2PMARK_ITERS]
+                           [--p2pmark-warmup P2PMARK_WARMUP]
+                           [--p2pmark-latency-iters P2PMARK_LATENCY_ITERS]
+                           [--p2pmark-max-gpus P2PMARK_MAX_GPUS]
+                           [--p2pmark-allreduce-sizes-mb P2PMARK_ALLREDUCE_SIZES_MB]
+                           [--p2pmark-timeout P2PMARK_TIMEOUT] [--amd-fabric]
+                           [--amd-fabric-only] [--amd-fabric-detail]
+                           [--amd-fabric-bin AMD_FABRIC_BIN]
+                           [--amd-fabric-size-mb AMD_FABRIC_SIZE_MB]
+                           [--amd-fabric-latency-mb AMD_FABRIC_LATENCY_MB]
+                           [--amd-fabric-iters AMD_FABRIC_ITERS]
+                           [--amd-fabric-warmup AMD_FABRIC_WARMUP]
+                           [--amd-fabric-threads AMD_FABRIC_THREADS]
+                           [--amd-fabric-latency-iters AMD_FABRIC_LATENCY_ITERS]
+                           [--amd-fabric-max-nodes AMD_FABRIC_MAX_NODES]
+                           [--amd-fabric-timeout AMD_FABRIC_TIMEOUT]
+                           [--respect-eos] [--show-capacity-limited-values]
+                           [--output OUTPUT] [--model MODEL]
+                           [--max-total-tokens MAX_TOTAL_TOKENS]
+                           [--kv-budget KV_BUDGET] [--dcp-size DCP_SIZE]
+                           [--skip-prefill] [--standalone-prefill]
+                           [--prefill-only]
+                           [--mixed-prefill-contexts MIXED_PREFILL_CONTEXTS]
+                           [--mixed-decode-streams MIXED_DECODE_STREAMS]
+                           [--mixed-decode-prompt-tokens MIXED_DECODE_PROMPT_TOKENS]
+                           [--mixed-decode-max-tokens MIXED_DECODE_MAX_TOKENS]
+                           [--mixed-warmup-seconds MIXED_WARMUP_SECONDS]
+                           [--mixed-window-seconds MIXED_WINDOW_SECONDS]
+                           [--mixed-arrival-max-tokens MIXED_ARRIVAL_MAX_TOKENS]
+                           [--mixed-only] [--tool-eval]
+                           [--tool-eval-seed TOOL_EVAL_SEED]
+                           [--tool-eval-temperature TOOL_EVAL_TEMPERATURE]
+                           [--tool-eval-parallel TOOL_EVAL_PARALLEL]
+                           [--tool-eval-max-turns TOOL_EVAL_MAX_TURNS]
+                           [--tool-eval-timeout TOOL_EVAL_TIMEOUT]
+                           [--tool-eval-hardmode | --no-tool-eval-hardmode]
+                           [--tool-eval-args TOOL_EVAL_ARGS]
+                           [--tool-eval-ref TOOL_EVAL_REF]
+                           [--tool-eval-bin TOOL_EVAL_BIN]
+                           [--scheduler SCHEDULER]
+                           [--sched-duration SCHED_DURATION]
+                           [--sched-warmup SCHED_WARMUP]
+                           [--sched-stall-seconds SCHED_STALL_SECONDS]
+                           [--sched-stop-after-stall SCHED_STOP_AFTER_STALL]
+                           [--sched-metrics-interval SCHED_METRICS_INTERVAL]
+                           [--sched-idle-timeout SCHED_IDLE_TIMEOUT]
+                           [--sched-request-timeout SCHED_REQUEST_TIMEOUT]
+                           [--sched-max-running SCHED_MAX_RUNNING]
+                           [--sched-seed SCHED_SEED]
+                           [--sched-ab-fairness SCHED_AB_FAIRNESS]
+                           [--sched-ab-rounds SCHED_AB_ROUNDS]
+                           [--sched-streams SCHED_STREAMS]
+                           [--sched-stream-prompt-tokens SCHED_STREAM_PROMPT_TOKENS]
+                           [--sched-stream-max-tokens SCHED_STREAM_MAX_TOKENS]
+                           [--sched-arrival-context SCHED_ARRIVAL_CONTEXT]
+                           [--sched-arrival-period SCHED_ARRIVAL_PERIOD]
+                           [--sched-burst-requests SCHED_BURST_REQUESTS]
+                           [--sched-burst-context SCHED_BURST_CONTEXT]
+                           [--sched-burst-max-tokens SCHED_BURST_MAX_TOKENS]
+                           [--sched-agents SCHED_AGENTS]
+                           [--sched-agents-duration SCHED_AGENTS_DURATION]
+                           [--sched-agent-start SCHED_AGENT_START]
+                           [--sched-agent-tool SCHED_AGENT_TOOL]
+                           [--sched-agent-response SCHED_AGENT_RESPONSE]
+                           [--sched-agent-think SCHED_AGENT_THINK]
+                           [--sched-short-rate SCHED_SHORT_RATE]
+                           [--sched-short-prompt-tokens SCHED_SHORT_PROMPT_TOKENS]
+                           [--sched-short-max-tokens SCHED_SHORT_MAX_TOKENS]
+                           [--sched-short-baseline-seconds SCHED_SHORT_BASELINE_SECONDS]
+                           [--sched-overload-factor SCHED_OVERLOAD_FACTOR]
+                           [--sched-overload-prompt-tokens SCHED_OVERLOAD_PROMPT_TOKENS]
+                           [--sched-overload-max-tokens SCHED_OVERLOAD_MAX_TOKENS]
+                           [--sched-overload-probe-seconds SCHED_OVERLOAD_PROBE_SECONDS]
+                           [--sched-abort-waves SCHED_ABORT_WAVES]
+                           [--sched-abort-requests SCHED_ABORT_REQUESTS]
+                           [--sched-abort-context SCHED_ABORT_CONTEXT]
+                           [--sched-soak-duration SCHED_SOAK_DURATION]
+                           [--sched-soak-concurrency SCHED_SOAK_CONCURRENCY]
+                           [--sched-soak-images]
+llm_decode_bench.py: error: unrecognized arguments: --decode-only --decode-contexts 32k,128k --decode-concurrency 1,4,8,16 --decode-duration 30
+=== Cleanup: restoring 450W OC & live :15015 service ===
+LIVE_15015=HEALTH_OK (83s)

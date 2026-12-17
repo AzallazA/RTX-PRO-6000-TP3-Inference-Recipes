@@ -1,0 +1,69 @@
+=== DCP=3 FULL QUAL + WORKLOADS + FIXED-DRAFT — XID_BEFORE=7 ===
+
+============================================================
+=== [w47_3_dcp3_v2] Booting DCP=3 (Elastic Default OFF, -16M) ===
+============================================================
+[w47_3_dcp3_v2] ready in 83s (pid=2799193)
+[ PENDING  ] Prepare execution.  0.0s
+[    OK    ] Prepare execution.  concurrency 16 · 29 lazy prefill (16 slots) + 32 lazy spec (24 slots, 297 MiB reserve)  2.0s
+[ PENDING  ] Plan cache.  0.0s
+[    OK    ] Plan cache.  per GPU: 92.09–92.10 GiB loaded · 2.08–2.09 GiB cache budget · reserve 16MiB · 19034 KV pages · 578 shared snapshot slots  0.0s
+[ PENDING  ] Allocate cache.  0.0s
+[    OK    ] Allocate cache.  6.2 GiB · 7309056 KV tokens · 578 shared snapshot slots · limited by memory  0.2s
+[    OK    ] Startup complete.  81.5s
+--- [w47_3_dcp3_v2] Running hotel (60 runs, C=8) ---
+[w47_3_dcp3_v2] HOTEL: 60/60 exact (expected 60) | wrong=0 | trunc=0 | errs=0 | wrong_details=[]
+--- [w47_3_dcp3_v2] Running lavd (20 runs, C=8) ---
+[w47_3_dcp3_v2] LAVD: 20/20 exact (expected 20) | wrong=0 | trunc=0 | errs=0 | wrong_details=[]
+--- [w47_3_dcp3_v2] Running Custom Workloads + Vision 24 + 512K ---
+
+=== 1. BATCHED / CONCURRENT COLD PREFILL ===
+  8K  C=1: agg= 42321.2 tok/s | wall= 0.23s | p50= 0.23s | max= 0.23s | tok=9620 (cached=1)
+  8K  C=4: agg= 45461.8 tok/s | wall= 0.85s | p50= 0.84s | max= 0.85s | tok=38480 (cached=4)
+  8K  C=8: agg= 46801.5 tok/s | wall= 1.64s | p50= 1.62s | max= 1.64s | tok=76960 (cached=8)
+  32K C=1: agg= 52235.5 tok/s | wall= 0.73s | p50= 0.73s | max= 0.73s | tok=38285 (cached=1)
+  32K C=4: agg= 53081.1 tok/s | wall= 2.89s | p50= 2.87s | max= 2.88s | tok=153140 (cached=4)
+
+=== 2. MIXED PREFILL + DECODE INTERFERENCE (C=4 Decode + 32K Prefill Arrivals) ===
+  Arrival 32K #1: 38283 tok in 2.35s (16258.0 tok/s)
+  Arrival 32K #2: 38283 tok in 2.09s (18352.6 tok/s)
+  Arrival 32K #3: 38283 tok in 2.20s (17391.7 tok/s)
+  Mixed decode: 33 reqs, 8448 tok in 12.5s -> 675.8 agg tok/s | errs=0
+
+=== 3. MULTI-TURN AGENTIC WORKLOAD (8 Agents × 3 Turns, 16K Shared System Prefix) ===
+  Primed 16K system prompt: 19180 tok in 0.41s
+  24 turns in 5.86s | prefix cache hit=66.57% (307424/461827) | gen=345.4 tok/s
+
+=== 4. 512K COLD PREFILL + NEEDLE (Verifies >262K DCP r=1 Tiled Fallback) ===
+  512K needle: PASS | tok=510074 | dt=8.75s (58322.7 client tok/s) | got='SAPPHIRE-51209'
+
+=== 5. VISION MULTIMODAL CHECK (24 Requests @ C=4) ===
+  Vision: 24/24 PASS in 1.41s | fails=[]
+
+Wrote /home/aabduh/bench-results/ds41-wave47-dcp3/qual_hotel_lavd/w47_3_dcp3_workloads.json
+--- [w47_3_dcp3_v2] Server error scan ---
+[w47_3_dcp3_v2] ZERO server errors
+
+============================================================
+=== [w47_3_dcp3_fixed_d5] Booting DCP=3 (Elastic Default OFF, -16M) ===
+============================================================
+[w47_3_dcp3_fixed_d5] ready in 83s (pid=2885210)
+[ PENDING  ] Prepare execution.  0.0s
+[    OK    ] Prepare execution.  concurrency 16 · 29 lazy prefill (16 slots) + 32 lazy spec (24 slots, 297 MiB reserve)  1.3s
+[ PENDING  ] Plan cache.  0.0s
+[    OK    ] Plan cache.  per GPU: 92.09–92.10 GiB loaded · 2.08–2.09 GiB cache budget · reserve 16MiB · 19034 KV pages · 578 shared snapshot slots  0.0s
+[ PENDING  ] Allocate cache.  0.0s
+[    OK    ] Allocate cache.  6.2 GiB · 7309056 KV tokens · 578 shared snapshot slots · limited by memory  0.2s
+[    OK    ] Startup complete.  81.7s
+
+=== 6. CONCURRENCY TRANSITION CHECK (C=1 -> C=2 -> C=1) ===
+  c1_before : 3/3 ok | mean_ctok=127.3
+  c2_pair   : 6/6 ok | mean_ctok=133.8
+  c1_after  : 3/3 ok | mean_ctok=128.7
+
+Wrote /home/aabduh/bench-results/ds41-wave47-dcp3/qual_hotel_lavd/w47_3_dcp3_fixed_d5.json
+--- [w47_3_dcp3_fixed_d5] Server error scan ---
+[w47_3_dcp3_fixed_d5] ZERO server errors
+
+=== DONE: XID_BEFORE=7 XID_AFTER=7 XID_DELTA=0 ===
+LIVE_15015=HEALTH_OK (51s)

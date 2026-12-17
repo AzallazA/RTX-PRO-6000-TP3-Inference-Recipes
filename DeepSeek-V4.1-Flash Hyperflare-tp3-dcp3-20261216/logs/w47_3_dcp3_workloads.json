@@ -1,0 +1,99 @@
+{
+  "url": "http://127.0.0.1:15016",
+  "model": "DeepSeek-V4.1-Flash",
+  "results": {
+    "batched_prefill": {
+      "8K": {
+        "C=1": {
+          "wall_s": 0.227,
+          "total_prompt_tokens": 9620,
+          "cached_tokens": 1,
+          "agg_prefill_tok_s": 42321.2,
+          "p50_s": 0.227,
+          "max_s": 0.227
+        },
+        "C=4": {
+          "wall_s": 0.846,
+          "total_prompt_tokens": 38480,
+          "cached_tokens": 4,
+          "agg_prefill_tok_s": 45461.8,
+          "p50_s": 0.84,
+          "max_s": 0.846
+        },
+        "C=8": {
+          "wall_s": 1.644,
+          "total_prompt_tokens": 76960,
+          "cached_tokens": 8,
+          "agg_prefill_tok_s": 46801.5,
+          "p50_s": 1.617,
+          "max_s": 1.644
+        }
+      },
+      "32K": {
+        "C=1": {
+          "wall_s": 0.733,
+          "total_prompt_tokens": 38285,
+          "cached_tokens": 1,
+          "agg_prefill_tok_s": 52235.5,
+          "p50_s": 0.732,
+          "max_s": 0.732
+        },
+        "C=4": {
+          "wall_s": 2.885,
+          "total_prompt_tokens": 153140,
+          "cached_tokens": 4,
+          "agg_prefill_tok_s": 53081.1,
+          "p50_s": 2.866,
+          "max_s": 2.884
+        }
+      }
+    },
+    "mixed": {
+      "wall_s": 12.5,
+      "decode_completions": 33,
+      "decode_errors": 0,
+      "decode_total_tokens": 8448,
+      "decode_agg_tok_s": 675.8,
+      "prefill_arrivals": [
+        {
+          "prompt_tokens": 38283,
+          "dt_s": 2.355,
+          "tok_s": 16258.0
+        },
+        {
+          "prompt_tokens": 38283,
+          "dt_s": 2.086,
+          "tok_s": 18352.6
+        },
+        {
+          "prompt_tokens": 38283,
+          "dt_s": 2.201,
+          "tok_s": 17391.7
+        }
+      ]
+    },
+    "agentic": {
+      "wall_s": 5.86,
+      "total_turns": 24,
+      "total_prompt_tokens": 461827,
+      "cached_tokens": 307424,
+      "cache_hit_pct": 66.57,
+      "total_completion_tokens": 2024,
+      "agg_gen_tok_s": 345.4
+    },
+    "long_512k": {
+      "prompt_tokens": 510074,
+      "completion_tokens": 88,
+      "dt_s": 8.746,
+      "client_tok_s": 58322.7,
+      "got": "SAPPHIRE-51209",
+      "pass": true
+    },
+    "vision": {
+      "passed": 24,
+      "total": 24,
+      "wall_s": 1.41,
+      "fails": []
+    }
+  }
+}
