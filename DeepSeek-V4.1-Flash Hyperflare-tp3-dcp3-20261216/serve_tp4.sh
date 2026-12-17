@@ -1,7 +1,7 @@
 #!/bin/bash
 set -euo pipefail
 
-# Wave 47.3 TP=4 serve script (follows upstream TP=4 MTP d=7 adaptive defaults).
+# Wave 47.4 / 47.3 TP=4 serve script (follows upstream TP=4 MTP d=7 adaptive defaults).
 # Elastic Scratch VMM is DEFAULT OFF. Pass EXTRA_ARGS="--elastic-scratch-vmm" only for experimental testing.
 FLARE_BIN="${FLARE_BIN:-flare}"
 CORE_DIR="${CORE_DIR:?Set CORE_DIR=/path/to/gb202-tp4-...}"

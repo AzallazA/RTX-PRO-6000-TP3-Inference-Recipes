@@ -1,7 +1,7 @@
 #!/bin/bash
 set -euo pipefail
 
-# Wave 47.3 TP=4 (and selectable DCP=1/2/3/4) export script for DeepSeek-V4.1-Flash-1214
+# Wave 47.4 / 47.3 TP=4 (and selectable DCP=1/2/3/4) export script for DeepSeek-V4.1-Flash-1214
 # Follows upstream TP=4 defaults (MTP d=7, C=64, 16384 prefill chunk, spec-cap 256, graph-budget 80, vision C=4) + our fork items.
 #   DCP_DEGREE=1 : Non-DCP TP=4 control (fork optimizations only)
 #   DCP_DEGREE=2 : Architecture B DCP=2 on TP=4 (paired {0,1} & {2,3} subgroups, page_tokens=256)
@@ -20,7 +20,7 @@ IMAGE_CONCURRENCY="${IMAGE_CONCURRENCY:-4}"
 REUSE_WEIGHTS="${REUSE_WEIGHTS:-0}"
 CONFIG="${CONFIG:-}"
 PUBLISHER_KEY="${PUBLISHER_KEY:-}"
-REPO_ID="${REPO_ID:-wave47/DeepSeek-V4.1-Flash-1214-tp${WORLD_COUNT}-$([ "$DCP_DEGREE" -gt 1 ] && echo "dcp${DCP_DEGREE}" || echo nodcp)}"
+REPO_ID="${REPO_ID:-wave47.4/DeepSeek-V4.1-Flash-1214-tp${WORLD_COUNT}-$([ "$DCP_DEGREE" -gt 1 ] && echo "dcp${DCP_DEGREE}" || echo nodcp)}"
 
 export CUDA_HOME="${CUDA_HOME:-/usr/local/cuda}"
 export PATH="$CUDA_HOME/bin:$PATH"

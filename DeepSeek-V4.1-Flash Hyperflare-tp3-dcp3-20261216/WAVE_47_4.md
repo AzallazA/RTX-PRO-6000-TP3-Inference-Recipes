@@ -1,6 +1,6 @@
 # Wave 47.4 Update — DeepSeek-V4.1-Flash-1214 `TP=3 DCP=3` (2026-12-17)
 
-> **Return to main folder:** [README.md](README.md) · **Full Wave 47.3 Technical Paper:** [PAPER.md](PAPER.md) · **Build Guide:** [EXPORT.md](EXPORT.md)
+> **Return to main folder:** [README.md](README.md) · **Full Wave 47.3 Technical Paper:** [PAPER.md](PAPER.md) · **TP=3 Build Guide:** [EXPORT.md](EXPORT.md) · **TP=4 (`DCP=2/4`) Guide & Scripts:** [EXPORT_TP4.md](EXPORT_TP4.md) ([export_tp4.sh](export_tp4.sh), [serve_tp4.sh](serve_tp4.sh))
 
 **Wave 47.4** is an open-PR-free optimization and correctness release built directly on top of Wave 47.3 (`gb202-tp3-202612170945`, `97` graphs, `7,445` kernels, **`7.30M` default static KV**, Elastic VMM **default OFF**, `MTP=5`). It eliminates the Wave 47.3 `8K` prefill setup penalty (`+10.6%`), closes high-concurrency decode overhead (`+3.1%–4.3%` `verif/s` at `C=16`, matching/beating Non-DCP at `32K C=16`), removes host `cuEventQuery` mutex storms (`79×–135×` fewer calls, `67×` lower max `C=16` inter-graph dispatch stall), and integrates the **planar SoA MXFP4 index-page reconstruction fix** ([AzallazA/hyperflare-recipes#1](https://github.com/AzallazA/hyperflare-recipes/pull/1) by Martin Vit) across both the Triton/CPU path and Wave 47.4's new CuTe DSL P2P kernel.
 
