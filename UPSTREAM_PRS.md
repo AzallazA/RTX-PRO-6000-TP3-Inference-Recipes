@@ -1,6 +1,6 @@
 # Upstream PR Tracker — Architecture B DCP (`DCP=2/3/4`) + Wave 47.4 Stack
 
-> **Last updated:** 2026-12-17 (17:44 EST)  
+> **Last updated:** 2026-12-17 (17:52 EST)  
 > **Live Upstream PRs:** **`35/35` ALL OPEN, ALL Ready (non-draft) & `MERGEABLE`** across `local-inference-lab/flashinfer`, `local-inference-lab/hyperflare-recipes`, and `NVIDIA/hyperflare-inference`.  
 > **Live `flare-autobot` Board (`35` open PRs — `100%` of stack posted!):**
 > - **`20` `Ready To Merge` (`0` Blockers / `0` Should fix):**
@@ -62,10 +62,10 @@ flowchart LR
         HR498["#498 Ready To Merge"]
         HR501["#501 Ready To Merge"]
         HR502["#502 Pushed (38/38 SM120 PASS)"]
-        HR505["#505 Review + SM120 GPU pass"]
-        HR506["#506 Review + SM120 GPU pass"]
-        HR507["#507 Review + SM120 GPU pass"]
-        HR508["#508 Review + SM120 GPU pass"]
+        HR505["#505 Pushed (132/132 SM120 PASS)"]
+        HR506["#506 Pushed (132/132 SM120 PASS)"]
+        HR507["#507 Pushed (132/132 SM120 PASS)"]
+        HR508["#508 Pushed (132/132 SM120 PASS)"]
     end
 
     O1058 --> O1063
@@ -114,10 +114,10 @@ flowchart LR
 | **[`#498`](https://github.com/local-inference-lab/hyperflare-recipes/pull/498)** | **`Ready To Merge`** | DCP Geometry | `feat(deepseek41/dcp): add grouped-superpage DCP geometry, sharding helpers, and Triton prefix-sum compact block expansion` | **`0` Blockers / `0` Should fix** on `01cfa4fe` (`FLARE_RUN_CUDA_TESTS=1` SM120 PASS) |
 | **[`#501`](https://github.com/local-inference-lab/hyperflare-recipes/pull/501)** | **`Ready To Merge`** | DCP Bridge | `feat(components): add optional DCP pass-through kwargs to PreparedCompressedMLA and PreparedMXFP4Indexer` | **Pushed R2 + pinged `@flare-autobot`**: clean DCO squash, fail-closed `invocation_from_tensors`, bounded signature cache, **`23/23` SM120 CUDA PASS (`21.97s`)** overlaid on `flashinfer#586` |
 | **[`#502`](https://github.com/local-inference-lab/hyperflare-recipes/pull/502)** | Re-reviewing (`548c6ea6`) | DCP Bridge | `feat(components): add fused owner top-k Triton kernel and PreparedOwnedRowAllGather` | **Pushed + pinged `@flare-autobot`**: decoupled standalone on `main`, opt-in `fused=False`, **`38/38` SM120 CUDA PASS (`23.32s`)** overlaid on `flashinfer#578` *(needs maintainer op sign-off)* |
-| **[`#505`](https://github.com/local-inference-lab/hyperflare-recipes/pull/505)** | Final Review + GPU | DCP Activation (1/4) | `feat(deepseek41/dcp): add DCP KV gather/reconstruct ops, PreparedDCPTopK, planar SoA index recon, and DCPContext` | Code review passed (`112/112` CPU PASS); running SM120 overlay GPU suite + clean DCO commit pass |
-| **[`#506`](https://github.com/local-inference-lab/hyperflare-recipes/pull/506)** | Final Review + GPU | DCP Activation (2/4) | `feat(deepseek41): add --dcp/--dcp-degree CLI, policy, contract, pool, and bootstrap DCPContext lifecycle` | Fixing `--dcp`/`--no-dcp` `explicit_flags` CLI check + SM120 overlay GPU suite + clean DCO commit pass |
-| **[`#507`](https://github.com/local-inference-lab/hyperflare-recipes/pull/507)** | Final Review + GPU | DCP Activation (3/4) | `feat(deepseek41/attention): wire grouped-superpage DCP decode, active-KV prefill recon, tiled >262K fallback, and follower reuse` | Rebased onto `#506` (`147/147` CPU PASS); in final review + SM120 overlay GPU suite |
-| **[`#508`](https://github.com/local-inference-lab/hyperflare-recipes/pull/508)** | Final Review + GPU | DCP Activation (4/4) | `feat(deepseek41/decoder,staged): wire end-to-end grouped-superpage DCP through PreparedDecoder and staged compilation` | Rebased onto `#507` (`197/197` CPU PASS); in final review + SM120 overlay GPU suite |
+| **[`#505`](https://github.com/local-inference-lab/hyperflare-recipes/pull/505)** | Re-reviewing (`4ebe55d8`) | DCP Activation (1/4) | `feat(deepseek41/dcp): add DCP KV gather/reconstruct ops, PreparedDCPTopK, planar SoA index recon, and DCPContext` | Code review passed (`112/112` CPU PASS); running SM120 overlay GPU suite + clean DCO commit pass |
+| **[`#506`](https://github.com/local-inference-lab/hyperflare-recipes/pull/506)** | Re-reviewing (`b9c7fa9f`) | DCP Activation (2/4) | `feat(deepseek41): add --dcp/--dcp-degree CLI, policy, contract, pool, and bootstrap DCPContext lifecycle` | Fixing `--dcp`/`--no-dcp` `explicit_flags` CLI check + SM120 overlay GPU suite + clean DCO commit pass |
+| **[`#507`](https://github.com/local-inference-lab/hyperflare-recipes/pull/507)** | Re-reviewing (`218426f9`) | DCP Activation (3/4) | `feat(deepseek41/attention): wire grouped-superpage DCP decode, active-KV prefill recon, tiled >262K fallback, and follower reuse` | Rebased onto `#506` (`147/147` CPU PASS); in final review + SM120 overlay GPU suite |
+| **[`#508`](https://github.com/local-inference-lab/hyperflare-recipes/pull/508)** | Re-reviewing (`80eeee30`) | DCP Activation (4/4) | `feat(deepseek41/decoder,staged): wire end-to-end grouped-superpage DCP through PreparedDecoder and staged compilation` | Rebased onto `#507` (`197/197` CPU PASS); in final review + SM120 overlay GPU suite |
 
 ### `NVIDIA/hyperflare-inference` (`1` Test-Only DCP PR)
 | PR | Autobot Status | Category | Title | Notes |
@@ -141,9 +141,9 @@ flowchart LR
 |---|---|---|---|---|
 | **[`#499`](https://github.com/local-inference-lab/hyperflare-recipes/pull/499)** | **`Ready To Merge`** | Bugfix | `fix(parallel_draft): guard empty draft allocation on active_steps > 0` | `0` Blockers / `0` Should fix |
 | **[`#500`](https://github.com/local-inference-lab/hyperflare-recipes/pull/500)** | **`Ready To Merge`** | Bugfix | `fix(deepseek41): unconditionally wait_stream(main) on Engram P2P side streams` | Added committed real single-GPU CUDA-graph capture/replay test for both `torch.ops.flare.*` ops (**`12/12` SM120 PASS `3.04s`**) — pushing after quick delta sign-off! |
-| **[`#509`](https://github.com/local-inference-lab/hyperflare-recipes/pull/509)** | Re-reviewing (`02db6b4e`) | Prefill Perf | `perf(deepseek41): add 18K prefill overlap ladder, strided compressor, and fused SwiGLU up+quant` | **Pushed DCO-clean + pinged `@flare-autobot`**: fixed frozen `ScratchArena` DP bug (`include_sk=self.streamk_nbytes > 0`) + direct SM120 parity (`cos=0.999636`) + **`231/231` SM120 CUDA PASS** |
-| **[`#510`](https://github.com/local-inference-lab/hyperflare-recipes/pull/510)** | Re-reviewing (`e3dbf416`) | Decode / VRAM | `perf(deepseek41): wire decode overlap, shared pool0 megakernel workspace, and safe VRAM reclaim` | **Pushed DCO-clean + pinged `@flare-autobot`**: stacked on `#509`, fixed `SpeculativeAcceptance.valid`, reverted `moe.py`, `570` CPU + **`107/107` SM120 CUDA PASS (`39.43s`)** |
-| **[`#511`](https://github.com/local-inference-lab/hyperflare-recipes/pull/511)** | Re-reviewing (`04fded1a`) | VRAM / TP3 | `perf(deepseek41): rotate unpadded (3,3,2) attention groups across TP=3 layers` | **Pushed DCO-clean + pinged `@flare-autobot`**: stacked on `#510`, `Depends-On: #1194, flashinfer#583`, zero-alloc `start_wo` disjoint `compact_buf`, `363` CPU + **`78/78` SM120 CUDA PASS (`97.33s`)** |
+| **[`#509`](https://github.com/local-inference-lab/hyperflare-recipes/pull/509)** | Iterating (R2 `3B/5S`) | Prefill Perf | `perf(deepseek41): add 18K prefill overlap ladder, strided compressor, and fused SwiGLU up+quant` | **Pushed DCO-clean + pinged `@flare-autobot`**: fixed frozen `ScratchArena` DP bug (`include_sk=self.streamk_nbytes > 0`) + direct SM120 parity (`cos=0.999636`) + **`231/231` SM120 CUDA PASS** |
+| **[`#510`](https://github.com/local-inference-lab/hyperflare-recipes/pull/510)** | Iterating (R2 `2B/3S`) | Decode / VRAM | `perf(deepseek41): wire decode overlap, shared pool0 megakernel workspace, and safe VRAM reclaim` | **Pushed DCO-clean + pinged `@flare-autobot`**: stacked on `#509`, fixed `SpeculativeAcceptance.valid`, reverted `moe.py`, `570` CPU + **`107/107` SM120 CUDA PASS (`39.43s`)** |
+| **[`#511`](https://github.com/local-inference-lab/hyperflare-recipes/pull/511)** | Iterating (R2 `3B/5S`) | VRAM / TP3 | `perf(deepseek41): rotate unpadded (3,3,2) attention groups across TP=3 layers` | **Pushed DCO-clean + pinged `@flare-autobot`**: stacked on `#510`, `Depends-On: #1194, flashinfer#583`, zero-alloc `start_wo` disjoint `compact_buf`, `363` CPU + **`78/78` SM120 CUDA PASS (`97.33s`)** |
 
 ### `NVIDIA/hyperflare-inference` (`8` Ready — `2` green, `1` newly opened, `4` iterating, `1` maintainer sign-off!)
 | PR | Autobot Status | Category | Title | Live Fix / Verification Status |
