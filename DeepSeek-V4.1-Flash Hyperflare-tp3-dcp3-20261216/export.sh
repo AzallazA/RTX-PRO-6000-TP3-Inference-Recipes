@@ -1,7 +1,7 @@
 #!/bin/bash
 set -euo pipefail
 
-# Wave 47.3 export script for DeepSeek-V4.1-Flash-1214 (TP=3, SM120, MXFP4-CSF)
+# Wave 47.4 / 47.3 export script for DeepSeek-V4.1-Flash-1214 (TP=3, SM120, MXFP4-CSF)
 # Set USE_DCP=0 for matched non-DCP control; set REUSE_WEIGHTS=1 for fast re-export.
 PYTHON="${PYTHON:-python3}"
 CHECKPOINT="${CHECKPOINT:?Set CHECKPOINT=/path/to/DeepSeek-V4.1-Flash-1214}"
@@ -9,7 +9,7 @@ USE_DCP="${USE_DCP:-1}"
 REUSE_WEIGHTS="${REUSE_WEIGHTS:-0}"
 CONFIG="${CONFIG:-}"
 PUBLISHER_KEY="${PUBLISHER_KEY:-}"
-REPO_ID="${REPO_ID:-wave47/DeepSeek-V4.1-Flash-1214-tp3-$([ "$USE_DCP" = "1" ] && echo dcp3 || echo nodcp)}"
+REPO_ID="${REPO_ID:-wave47.4/DeepSeek-V4.1-Flash-1214-tp3-$([ "$USE_DCP" = "1" ] && echo dcp3 || echo nodcp)}"
 
 export CUDA_HOME="${CUDA_HOME:-/usr/local/cuda}"
 export PATH="$CUDA_HOME/bin:$PATH"

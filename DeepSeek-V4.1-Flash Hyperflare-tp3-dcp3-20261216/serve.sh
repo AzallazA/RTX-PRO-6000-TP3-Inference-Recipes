@@ -1,13 +1,13 @@
 #!/bin/bash
 set -euo pipefail
 
-# Wave 47.3 serve script for DeepSeek-V4.1-Flash-1214 (TP=3, SM120)
+# Wave 47.4 / 47.3 serve script for DeepSeek-V4.1-Flash-1214 (TP=3, SM120)
 # Elastic Scratch VMM is DEFAULT OFF. Pass EXTRA_ARGS="--elastic-scratch-vmm" to opt in experimentally.
 FLARE_BIN="${FLARE_BIN:-flare}"
 CORE_DIR="${CORE_DIR:?Set CORE_DIR=/path/to/gb202-tp3-...}"
 HOST="${HOST:-127.0.0.1}"
 PORT="${PORT:-15015}"
-MEMORY_LIMIT="${MEMORY_LIMIT:--128M}"
+MEMORY_LIMIT="${MEMORY_LIMIT:--16M}"
 PREFIX_CACHE="${PREFIX_CACHE:-12G}"
 EMBEDDING_STORAGE="${EMBEDDING_STORAGE:-ram}"
 EXTRA_ARGS="${EXTRA_ARGS:-}"

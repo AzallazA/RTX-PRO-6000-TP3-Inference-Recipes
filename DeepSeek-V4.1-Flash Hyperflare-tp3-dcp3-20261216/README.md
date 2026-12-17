@@ -1,7 +1,30 @@
-# DeepSeek-V4.1-Flash-1214 (`DCP=3` + Non-DCP) on NVIDIA Hyperflare at TP=3 — 20261216 (Wave 47.3)
+# DeepSeek-V4.1-Flash-1214 (`DCP=3` + Non-DCP) on NVIDIA Hyperflare at TP=3 — 20261216 (Wave 47.4 / Wave 47.3)
 
 > **Flare = Hyperflare.** NVIDIA renamed Flare to **Hyperflare** ([NVIDIA/hyperflare-inference](https://github.com/NVIDIA/hyperflare-inference)).
 > The binary, CLI (`flare run`, `flare models`, `flare inspect`), and cache paths (`~/.cache/flare`) are still called `flare`.
+
+---
+
+## Wave 47.4 Update (2026-12-17) — Open-PR-Free + Planar Index Fix ([Full Report: WAVE_47_4.md](WAVE_47_4.md))
+
+**Wave 47.4** upgrades this `TP=3 DCP=3` release directly on top of Wave 47.3 (`gb202-tp3-202612170945`, **`7.30M` default static KV**, Elastic VMM **default OFF**, `MTP=5`, **zero unmerged upstream PRs**) with four major improvements verified on silicon via `nsys`:
+
+- **Planar SoA MXFP4 Index-Page Fix ([PR #1](https://github.com/AzallazA/hyperflare-recipes/pull/1) by Martin Vit):** Fixes planar SoA `[P*64 E2M1 data | P*4 UE8M0 scales]` reconstruction on `68 B/rec` MXFP4 index pages across both the Triton/CPU path and Wave 47.4's new CuTe DSL `PCIeDCPKVReconstruct` kernel (plus `already_mapped` guards in `fused_mxfp8_wo`). Also backported into `tp3-patches/hyperflare-recipes-wave47.3.patch` (`45f6f912`). Unlocks **`ESTONIA 60/60` (`0` decoys)**, **`512K` needle PASS**, and loop-free `128K`/`512K` decode.
+- **Dynamic CuTe P2P Prefill Recon (`15×` faster at `32K`, `22×` faster at `8K`) + A2 Follower Reuse (`4.9×` faster):** Replaces 60 fixed DMA+Triton recon windows (`16.74 ms`) with 24 dynamic `(start_sp, end_sp)` CuTe P2P calls (`1.12 ms`, **`0.28%`** of prefill) and cuts tiled `DCPKVGather` from `40× → 10×` (`7.44 ms → 1.51 ms`), slashing total pure-DCP prefill GPU time **`8.2×` (`24.68 ms → 3.00 ms`, `0.74%` of prefill)**. **`8K` cold prefill jumps `+10.6%`** (`55.2K → 61.0K` OC, `51.8K → 57.0K` Stock); **`128K` OC reaches `77.9K` (`+3.6%`, beating W47.3 Non-DCP `77.5K`)** and `256K` OC reaches `76.5K` (`-0.3%` vs Non-DCP).
+- **Fused Owner Top-K + Raw-`int32` SM-P2P Broadcast + Packed `DCPKVGather` (`-107` kernels/step, `-22.3%` pure DCP):** Cuts `C=16` step GPU span **`-4.20%` (`20.06 → 19.22 ms`)**, boosting **`32K C=16` to `52.6 v/s` (`+3.1%` vs W47.3, `+0.3%` vs Non-DCP)**, **`128K C=16` to `52.4 v/s` (`+4.3%`, cutting `-5.8%` gap to `-1.75%`)**, `256K C=8/C=16` `+3.6%/+2.2%`, `512K C=13` `1,557 tok/s` (`+2.9%`), and `1M C=1` `154.1 v/s` (`+3.2%`).
+- **Host `cuEventQuery` Mutex-Storm Eliminated (`79×–135×` fewer calls):** Cache-line-isolated `cuStreamWriteValue64_v2` wake words in `ThreadedExecutor` + `AsyncTransfer` drop `C=16` steady-state inter-graph host dispatch gaps **`13.3×` (`187.5 µs → 14.1 µs` mean)** and eliminate `1.34 ms` spikes (**`67.2×` lower max: `19.9 µs`**).
+- **Full Certification (`XID_DELTA = 0`, `0` server errors):** **`ESTONIA 60/60`**, **`HOTEL 60/60`**, **`LAVD 20/20`**, **`VISION 24/24`**, **`512K` & `1M` needles PASS**, **`Fixed-Draft d=5` `12/12`**, CPU `58.8°C`.
+- **Full Details, Patches, Diffs & Logs:**
+  - Full report & `nsys` tables: **[WAVE_47_4.md](WAVE_47_4.md)**
+  - Full Wave 47.4 patches (`tp3-patches/`): [flare-core-wave47.4.patch](tp3-patches/flare-core-wave47.4.patch), [flashinfer-wave47.4.patch](tp3-patches/flashinfer-wave47.4.patch), [hyperflare-recipes-wave47.4.patch](tp3-patches/hyperflare-recipes-wave47.4.patch)
+  - Incremental W47.3 → W47.4 diffs (`tp3-patches/diffs/`): [flare-core](tp3-patches/diffs/flare-core-w47.3-to-w47.4.patch), [flashinfer](tp3-patches/diffs/flashinfer-w47.3-to-w47.4.patch), [hyperflare-recipes](tp3-patches/diffs/hyperflare-recipes-w47.3-to-w47.4.patch)
+  - Compact Wave 47.4 logs: [logs/wave47.4/](logs/wave47.4/) · Updated scripts & SHAs: [export.sh](export.sh), [serve.sh](serve.sh), [versions.txt](versions.txt)
+
+![Wave 47.4 vs Wave 47.3 Benchmarks and nsys Forensics](wave47_4_dcp3_vs_w47_3_and_nsys.png)
+
+---
+
+## Original Wave 47.3 Release Notes (2026-12-16)
 
 **Architecture B Decode Context Parallelism (`DCP=3`)** and a matched **Non-DCP control** for lossless **DeepSeek-V4.1-Flash-1214** (`MXFP4-CSF` W4A8 routed experts, full multimodal vision `--image-concurrency 4`, `1M`-token context) on `3 × RTX PRO 6000 Blackwell Workstation Edition 96 GB` (SM120, PCIe Gen5 x16, ECC OFF).
 

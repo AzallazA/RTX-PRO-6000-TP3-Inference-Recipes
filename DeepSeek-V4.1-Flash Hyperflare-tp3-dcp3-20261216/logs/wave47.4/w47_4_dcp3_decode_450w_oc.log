@@ -1,0 +1,137 @@
+╭──────────────────────────── NVIDIA P2P Override ─────────────────────────────╮
+│ Effective: yes                                                               │
+│ Configured file: yes (/etc/modprobe.d/nvidia-p2p-override.conf)              │
+│ Runtime: ForceP2P=0x11; RMForceP2PType=1; RMPcieP2PType=2;                   │
+│ GrdmaPciTopoCheckOverride=1; EnableResizableBar=1; DmaRemapPeerMmio=1        │
+╰──────────────────────────────────────────────────────────────────────────────╯
+╭─────────────────────────────── Configuration ────────────────────────────────╮
+│ LLM Inference Benchmark                                                      │
+│ Model: Qwen3.5 @ 127.0.0.1:15016                                             │
+│ Decode concurrency: [1, 4, 8, 16]                                            │
+│ Decode contexts: ['32k', '128k', '256k']                                     │
+│ Duration: 30.0s per decode test | Max tokens: 8192                           │
+│ Pre-decode warmup: C=1 max-runnable context for 3s                           │
+│ Exact-loop guard: enabled | Output preview: unavailable in plain mode        │
+│ Prefill: skipped | Sustained decode: 12 cells                                │
+╰──────────────────────────────────────────────────────────────────────────────╯
+Engine: Flare (detected from metrics)  Models: ['DeepSeek-V4.1-Flash']
+KV cache budget (Flare metrics): 7,296,000 tokens
+Model context length: 1,048,320 tokens
+Prefill tests: skipped
+Calibrating padding text (run=xqoisjvolslt, up to 256k)...
+  Token targeting: single-point estimate from 8k (use --token-targeting exact 
+for /tokenize binary search)
+  Calibrated: 6.35 chars/token, wrapper=138 tok (cached, source=8k)
+  32k: 207,357 chars (32,765 tokens)
+  128k: 832,269 chars (131,068 tokens)
+  256k: 1,665,460 chars (262,137 tokens)
+Done.
+
+
+
+llm-decode-bench v0.9.2
+╭────────────────────────────────── Phase 2 ───────────────────────────────────╮
+│ Sustained Decode                                                             │
+│ Steady-state decode throughput after the engine has admitted the requested   │
+│ concurrency and passed warmup. Use this as the main tuning/regression signal │
+│ for kernels, NCCL, DCP, MTP, and scheduler changes.                          │
+╰──────────────────────────────────────────────────────────────────────────────╯
+Aggregate tok/s  + TTFT/ITL                     
+╭────────────┬───────┬───────┬────────┬────────╮
+│ ctx \ conc │     1 │     4 │      8 │     16 │
+├────────────┼───────┼───────┼────────┼────────┤
+│ 32k        │ 395.4 │ 920.3 │ 1229.1 │ 1761.8 │
+│            │   3/3 │   7/4 │   11/7 │   23/9 │
+│ 128k       │ 374.2 │ 876.1 │ 1230.8 │ 1752.7 │
+│            │   7/3 │  16/5 │   31/6 │   53/9 │
+│ 256k       │ 386.8 │ 905.5 │ 1253.2 │ 1734.5 │
+│            │  13/3 │  30/4 │   56/7 │  102/9 │
+╰────────────┴───────┴───────┴────────┴────────╯
+Sustained Decode: aggregate tok/s uses OpenAI stream usage by default 
+(continuous completion_tokens when the server supports it). Prometheus is kept 
+as validation/scheduler data.
+Aggregate source(s): openai_continuous_usage
+Per-Request tok/s                             
+╭────────────┬───────┬───────┬───────┬───────╮
+│ ctx \ conc │     1 │     4 │     8 │    16 │
+├────────────┼───────┼───────┼───────┼───────┤
+│ 32k        │ 395.4 │ 230.1 │ 153.6 │ 110.1 │
+│ 128k       │ 374.2 │ 219.0 │ 153.8 │ 109.5 │
+│ 256k       │ 386.8 │ 226.4 │ 156.7 │ 108.4 │
+╰────────────┴───────┴───────┴───────┴───────╯
+Client request latency: p50 / p90 ms                  
+╭────────────┬─────────────┬─────────────┬─────┬─────╮
+│ ctx \ conc │           1 │           4 │   8 │  16 │
+├────────────┼─────────────┼─────────────┼─────┼─────┤
+│ 32k        │ 20.4k/20.4k │ 34.1k/34.1k │ —/— │ —/— │
+│ 128k       │ 21.6k/21.6k │         —/— │ —/— │ —/— │
+│ 256k       │ 21.2k/21.2k │         —/— │ —/— │ —/— │
+╰────────────┴─────────────┴─────────────┴─────┴─────╯
+Aggregate cells show dim detail as TTFT ms / ITL ms for the same ctx/conc 
+coordinate. ITL is computed from observed generated tokens, including streams 
+stopped at the measurement boundary; a missing ITL means no stream produced at 
+least two measured output tokens. Per-request tok/s and request latency are 
+shown in separate per-cell matrices. Completion/sample counts and full 
+request-level distributions remain in JSON under request_samples.
+Sustained mode: client latency metrics explain request UX variance; aggregate 
+tok/s remains the primary throughput signal. 
+ITL=(last_token_time-first_token_time)/(output_tokens-1), user tok/s=1/ITL.
+Hardware Summary                                                                
+╭────┬──┬───────┬───────────┬───────┬─────────┬─────┬─────┬─────┬──────────────╮
+│ c… │  │ mode  │ GPU avg/… │ Mem … │ W avg/… │ T … │ CP… │ VR… │ PCIe rx/tx … │
+├────┼──┼───────┼───────────┼───────┼─────────┼─────┼─────┼─────┼──────────────┤
+│ 3… │  │ sust… │  100/100% │   64% │ 943/957 │ 58C │ 56C │ 99… │    6978/6874 │
+│ 1… │  │ sust… │  100/100% │   64% │ 954/959 │ 62C │ 58C │ 99… │    6726/6734 │
+│ 2… │  │ sust… │  100/100% │   64% │ 964/972 │ 64C │ 60C │ 99… │    6652/6566 │
+│ 3… │  │ sust… │  100/100% │   70% │ 1067/1… │ 67C │ 68C │ 99… │  12538/12467 │
+│ 3… │  │ sust… │  100/100% │   71% │ 1113/1… │ 69C │ 59C │ 99… │  14623/14733 │
+│ 3… │  │ sust… │  100/100% │   71% │ 1177/1… │ 71C │ 57C │ 99… │  20505/20611 │
+│ 1… │  │ sust… │  100/100% │   69% │ 1077/1… │ 70C │ 59C │ 99… │  12448/12344 │
+│ 1… │  │ sust… │  100/100% │   70% │ 1119/1… │ 71C │ 60C │ 99… │  15217/14950 │
+│ 1… │  │ sust… │  100/100% │   71% │ 1182/1… │ 73C │ 64C │ 99… │  20455/20451 │
+│ 2… │  │ sust… │  100/100% │   69% │ 1088/1… │ 72C │ 58C │ 99… │  12336/12184 │
+│ 2… │  │ sust… │  100/100% │   70% │ 1127/1… │ 72C │ 58C │ 99… │  14548/14636 │
+│ 2… │  │ sust… │  100/100% │   71% │ 1187/1… │ 74C │ 59C │ 99… │  21402/20786 │
+╰────┴──┴───────┴───────────┴───────┴─────────┴─────┴─────┴─────┴──────────────╯
+╭───────────────────────── Whole-run GPU Power ─────────────────────────╮
+│ avg 1,008 W | max 1,360 W | limit 1,350 W | over 7m 55s | 210 samples │
+╰───────────────────────────────────────────────────────────────────────╯
+Hardware summary is sampled from nvidia-smi during the measured part of each 
+cell. Whole-run GPU power is the sampled sum of GPU power draw across the 
+complete benchmark run, not wall-outlet system power. PCIe rx/tx is MB/s and is 
+a coarse live diagnostic, not a per-kernel NCCL profiler.
+
+╭────────────────────────────────── Phase 3 ───────────────────────────────────╮
+│ Burst / E2E Decode                                                           │
+│ Not run. Re-run with --run-burst to append a finite client-facing request    │
+│ burst after Sustained Decode. This is intentionally disabled by default      │
+│ because it adds another full decode matrix.                                  │
+╰──────────────────────────────────────────────────────────────────────────────╯
+
+╭────────────────────────────── Primary Summary ───────────────────────────────╮
+│ Primary matrices repeated last so the important numbers are visible without  │
+│ scrolling back through diagnostics.                                          │
+╰──────────────────────────────────────────────────────────────────────────────╯
+Aggregate decode tok/s                          
+╭────────────┬───────┬───────┬────────┬────────╮
+│ ctx \ conc │     1 │     4 │      8 │     16 │
+├────────────┼───────┼───────┼────────┼────────┤
+│ 32k        │ 395.4 │ 920.3 │ 1229.1 │ 1761.8 │
+│ 128k       │ 374.2 │ 876.1 │ 1230.8 │ 1752.7 │
+│ 256k       │ 386.8 │ 905.5 │ 1253.2 │ 1734.5 │
+╰────────────┴───────┴───────┴────────┴────────╯
+Flare decode verif/s (accept len)                                      
+╭────────────┬──────────────┬─────────────┬─────────────┬─────────────╮
+│ ctx \ conc │            1 │           4 │           8 │          16 │
+├────────────┼──────────────┼─────────────┼─────────────┼─────────────┤
+│ 32k        │ 155.0 (2.55) │ 98.6 (2.44) │ 71.5 (2.31) │ 52.6 (2.26) │
+│ 128k       │ 158.2 (2.37) │ 99.2 (2.29) │ 71.5 (2.31) │ 52.4 (2.27) │
+│ 256k       │ 157.2 (2.46) │ 97.3 (2.43) │ 71.6 (2.38) │ 51.0 (2.28) │
+╰────────────┴──────────────┴─────────────┴─────────────┴─────────────╯
+verif/s = Flare verification graphs executed per second (batch-level verifier 
+steps/s, independent of MTP acceptance). (accept len) = committed tokens per 
+drafted request round.
+
+Results saved to 
+/home/aabduh/bench-results/ds41-wave47.4-dcp3/eval_v2_planar/w47_4_v2_dcp3_mtp5_
+decode_450w_oc.json

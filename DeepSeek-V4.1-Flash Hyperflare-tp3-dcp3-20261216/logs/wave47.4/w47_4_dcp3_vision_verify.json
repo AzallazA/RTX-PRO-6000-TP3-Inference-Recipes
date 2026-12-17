@@ -1,0 +1,12 @@
+{
+  "url": "http://127.0.0.1:15149",
+  "model": "DeepSeek-V4.1-Flash",
+  "results": {
+    "vision": {
+      "passed": 24,
+      "total": 24,
+      "wall_s": 1.47,
+      "fails": []
+    }
+  }
+}

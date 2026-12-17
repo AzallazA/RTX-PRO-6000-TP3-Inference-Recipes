@@ -1,0 +1,78 @@
+╭──────────────────────────── NVIDIA P2P Override ─────────────────────────────╮
+│ Effective: yes                                                               │
+│ Configured file: yes (/etc/modprobe.d/nvidia-p2p-override.conf)              │
+│ Runtime: ForceP2P=0x11; RMForceP2PType=1; RMPcieP2PType=2;                   │
+│ GrdmaPciTopoCheckOverride=1; EnableResizableBar=1; DmaRemapPeerMmio=1        │
+╰──────────────────────────────────────────────────────────────────────────────╯
+╭─────────────────────────────── Configuration ────────────────────────────────╮
+│ Hotel Lights Reasoning Test                                                  │
+│ Model: DeepSeek-V4.1-Flash @ 127.0.0.1:15016                                 │
+│ Prompt: profile:hotel-lights                                                 │
+│ Concurrency: 8                                                               │
+│ Measured runs: 60 | Max tokens: 100000                                       │
+│ Scoring: EXACT / FAIL asserted final number (strict; reasoning never scored) │
+│ Sampling: temperature 1, top_p 1, seed 103 + run index, reasoning_effort max │
+│ | Watchdog: stall 600s, wall-clock off                                       │
+╰──────────────────────────────────────────────────────────────────────────────╯
+
+╭────────────────────────────── Completion Stats ──────────────────────────────╮
+│ Hotel Lights Reasoning Test                                                  │
+│ A compact reasoning profile with a known numeric answer. It checks whether   │
+│ the model handles repeated toggles plus the cat reset rule and returns 48.   │
+│ Built-in profile run at fixed concurrency C=8.                               │
+╰──────────────────────────────────────────────────────────────────────────────╯
+Profile                                  
+╭────────────────┬──────────────────────╮
+│ field          │ value                │
+├────────────────┼──────────────────────┤
+│ profile        │ hotel-lights         │
+│ prompt         │ profile:hotel-lights │
+│ prompt chars   │ 385                  │
+│ requested runs │ 60                   │
+│ concurrency    │ 8                    │
+│ max tokens     │ 100000               │
+│ scoring        │ numeric_exact        │
+│ expected       │ 48                   │
+│ prompt sha256  │ cbe4d382ab459448     │
+╰────────────────┴──────────────────────╯
+╭───────────────────────── Whole-run GPU Power ──────────────────────────╮
+│ avg 1,402 W | max 1,438 W | limit 1,800 W | over 10m 06s | 266 samples │
+╰────────────────────────────────────────────────────────────────────────╯
+Concurrency Results                                                             
+╭───┬────────┬────────────┬──────┬─────────┬──────────┬──────────┬─────────┬───╮
+│ … │ done/… │      score │ sta… │ output… │ output … │ aggrega… │ avg re… │ … │
+├───┼────────┼────────────┼──────┼─────────┼──────────┼──────────┼─────────┼───┤
+│ 8 │  60/60 │ EXACT 60 … │ ★★★… │  11,317 │   13,807 │    152.1 │    77.0 │ … │
+╰───┴────────┴────────────┴──────┴─────────┴──────────┴──────────┴─────────┴───╯
+Selected C=8                                      
+╭────────────────────────────┬───────────────────╮
+│ metric                     │             value │
+├────────────────────────────┼───────────────────┤
+│ completed                  │             60/60 │
+│ score                      │ EXACT 60 / FAIL 0 │
+│ stars                      │     ★★★★★★★★★★ 👍 │
+│ pass rate                  │    100.0% (60/60) │
+│ hit max_tokens             │                 0 │
+│ completion tokens avg      │            11,689 │
+│ completion tokens p50      │            11,317 │
+│ completion tokens p90      │            13,807 │
+│ completion tokens p99      │            16,957 │
+│ elapsed avg                │             77.0s │
+│ TTFT avg                   │             0.08s │
+│ aggregate gen tok/s        │             152.1 │
+│ mean per-request gen tok/s │             153.0 │
+╰────────────────────────────┴───────────────────╯
+Interpretation: EXACT means the number the visible answer asserts matches the 
+expected value. The scorer reads an explicit 'Final answer:' line, a line that 
+is just the number, or a number anchored at the end of the last line ('= 48', 
+'answer is 48'); 'Not 48', hedged statements and lines with several unanchored 
+numbers are unparseable (FAIL). Private reasoning is never scored. 
+TRUNC/STALL/TIMEOUT (glyph ⊘) mark runs that never produced a visible answer 
+because of max_tokens, a token stall or the wall-clock limit; they count as 
+not-correct but are runtime artifacts, so the report also shows the pass rate 
+over finished runs. The 10-slot quality bar is a rounded distribution: ★=EXACT, 
+✕=FAIL, ⊘=incomplete.
+
+Results saved to 
+/home/aabduh/bench-results/ds41-wave47.4-dcp3/eval_v2_planar/w47_4_v2_dcp3_mtp5_
+hotel.json

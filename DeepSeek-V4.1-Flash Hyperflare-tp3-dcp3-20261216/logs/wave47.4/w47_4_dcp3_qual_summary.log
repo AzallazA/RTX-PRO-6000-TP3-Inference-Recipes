@@ -1,0 +1,45 @@
+XID_BEFORE=0 MODE=all PKG=/mnt/ai_a/wave47-dcp3-cores/models/DeepSeek-V4.1-Flash-1214/gb202-tp3-202612170945 BIN=/home/aabduh/ds41-tp3/work/wave47.4-dcp3/bin/flare TAG=w47_4_v2_dcp3_mtp5
+=== [w47_4_v2_dcp3_mtp5_adaptive] Booting /mnt/ai_a/wave47-dcp3-cores/models/DeepSeek-V4.1-Flash-1214/gb202-tp3-202612170945 (Elastic Default OFF, -16M) ===
+[w47_4_v2_dcp3_mtp5_adaptive] ready in 86s (pid=493184)
+[ PENDING  ] Prepare execution.  0.0s
+[    OK    ] Prepare execution.  concurrency 16 · 29 lazy prefill (16 slots) + 32 lazy spec (24 slots, 290 MiB reserve)  1.1s
+[ PENDING  ] Plan cache.  0.0s
+[    OK    ] Plan cache.  per GPU: 92.10–92.12 GiB loaded · 2.07–2.09 GiB cache budget · reserve 16MiB · 19000 KV pages · 575 shared snapshot slots  0.0s
+[ PENDING  ] Allocate cache.  0.0s
+[    OK    ] Allocate cache.  6.2 GiB · 7296000 KV tokens · 575 shared snapshot slots · limited by memory  0.2s
+[    OK    ] Startup complete.  84.6s
+flare_elastic_active_kv_pages 0
+flare_elastic_quarantined_kv_pages 0
+flare_total_kv_pages 19000
+flare_total_kv_tokens 7296000
+COHERENCE: '1813' reasoning_len: 60 usage: {'prompt_tokens': 44, 'completion_tokens': 30, 'total_tokens': 74, 'prompt_tokens_details': {'cached_tokens': 0}, 'completion_tokens_details': {'reasoning_tokens': 26}}
+NEEDLE_32K_COLD: 'ZEBRA-7491' usage: {'prompt_tokens': 7562, 'completion_tokens': 28, 'total_tokens': 7590, 'prompt_tokens_details': {'cached_tokens': 0}, 'completion_tokens_details': {'reasoning_tokens': 20}}
+NEEDLE_32K_RESUME: '1947-ARBEZ' usage: {'prompt_tokens': 7556, 'completion_tokens': 126, 'total_tokens': 7682, 'prompt_tokens_details': {'cached_tokens': 0}, 'completion_tokens_details': {'reasoning_tokens': 118}}
+SMOKE_AND_32K_NEEDLES=PASS
+1M_NEEDLE: prompt_tokens=988,795 wall=15.93s client_tok_s=62,065 answer='OBSIDIAN-1000K-74921' PASS=True
+[w47_4_v2_dcp3_mtp5] ESTONIA: GATE_PASS (60/60)
+[w47_4_v2_dcp3_mtp5] HOTEL: GATE_PASS (60/60)
+[w47_4_v2_dcp3_mtp5] LAVD: GATE_PASS (20/20)
+  512K needle: PASS | tok=510074 | dt=9.58s (53230.0 client tok/s) | got='SAPPHIRE-51209'
+  Vision: 23/24 PASS in 1.71s | fails=[('yellow', '')]
+CPU_TEMP_POST_DECODE: Tctl:         +58.8°C   
+[w47_4_v2_dcp3_mtp5_adaptive] ZERO server errors
+=== [w47_4_v2_dcp3_mtp5_fixed_d5] Booting /mnt/ai_a/wave47-dcp3-cores/models/DeepSeek-V4.1-Flash-1214/gb202-tp3-202612170945 (Elastic Default OFF, -16M) ===
+[w47_4_v2_dcp3_mtp5_fixed_d5] ready in 84s (pid=738235)
+[ PENDING  ] Prepare execution.  0.0s
+[    OK    ] Prepare execution.  concurrency 16 · 29 lazy prefill (16 slots) + 32 lazy spec (24 slots, 290 MiB reserve)  1.1s
+[ PENDING  ] Plan cache.  0.0s
+[    OK    ] Plan cache.  per GPU: 92.10–92.12 GiB loaded · 2.07–2.09 GiB cache budget · reserve 16MiB · 19000 KV pages · 575 shared snapshot slots  0.0s
+[ PENDING  ] Allocate cache.  0.0s
+[    OK    ] Allocate cache.  6.2 GiB · 7296000 KV tokens · 575 shared snapshot slots · limited by memory  0.2s
+[    OK    ] Startup complete.  82.7s
+flare_elastic_active_kv_pages 0
+flare_elastic_quarantined_kv_pages 0
+flare_total_kv_pages 19000
+flare_total_kv_tokens 7296000
+  c1_before : 3/3 ok | mean_ctok=149.3
+  c2_pair   : 6/6 ok | mean_ctok=165.5
+  c1_after  : 3/3 ok | mean_ctok=159.3
+[w47_4_v2_dcp3_mtp5_fixed_d5] ZERO server errors
+XID_BEFORE=0 XID_AFTER=0 XID_DELTA=0
+CERT_AND_BENCH_W47_4_DCP3_DONE=0 MODE=all

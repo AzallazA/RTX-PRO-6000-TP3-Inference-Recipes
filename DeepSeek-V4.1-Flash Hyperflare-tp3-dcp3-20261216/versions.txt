@@ -1,4 +1,4 @@
-# Versions — DeepSeek-V4.1-Flash-1214 Hyperflare TP=3 DCP=3 (Wave 47.3 / 2026-12-16)
+# Versions — DeepSeek-V4.1-Flash-1214 Hyperflare TP=3 DCP=3 (Wave 47.4 / Wave 47.3)
 
 NVIDIA driver            615.71.09
 CUDA toolkit             13.3 (/usr/local/cuda, V13.3.73); CUDA 13.1+ required for SM120 CuTe DSL megakernels
@@ -6,49 +6,69 @@ Python (.venv)           3.12.13 (uv-managed)
 torch                    2.14.1+cu132
 triton                   3.8.0
 nvidia-cutlass-dsl       4.7.1
-flashinfer-python        0.7.1 (overlaid by b12x from local-inference-lab/flashinfer + flashinfer-wave47.3.patch)
+flashinfer-python        0.7.1 (overlaid by b12x from local-inference-lab/flashinfer + wave47.4/47.3 patch)
 safetensors              0.8.0
 rustc / cargo            1.93.1
 
 Checkpoint tested:
   DeepSeek-V4.1-Flash-1214   deepseek-ai/DeepSeek-V4.1-Flash-1214 (476 GiB, native MXFP4 MoE + native FP8 Engram)
 
-Repositories (Wave 47.3 / 2026-12-16, branch wave47-dcp3; clean upstream-aligned stack, zero recipe/b12x env vars):
+==============================================================================
+Wave 47.4 (2026-12-17, branch wave47.4-dcp3 — Open-PR-Free + PR #1 Planar Index Fix)
+==============================================================================
+
+  hyperflare-inference (flare-core)
+    Upstream base:  https://github.com/NVIDIA/hyperflare-inference @ c9c0c36410adef787062a47f178e0089035dab3e
+    Wave 47.4 HEAD: 90a3f895fb81b1866c8ec3ef6fe388f9152b6185 (7 commits ahead of W47.3 5982e541)
+    Full patch:     tp3-patches/flare-core-wave47.4.patch
+    SHA256:         9bee887945cfb3d37c29228a12eb25e28f9a073be198d56e1088983e8b0157b6
+    Inc. diff:      tp3-patches/diffs/flare-core-w47.3-to-w47.4.patch (SHA256: 4a911646e919b79b2e690e2a96310cb16a9ad10d28fbbd09c8153c5db543671)
+    Key W47.4 additions:
+      - Merged upstream #1142 hybrid RAM+disk auxiliary embedding table storage
+      - ThreadedExecutor + AsyncTransfer (flare-xfer-tier) cuEventQuery mutex-storm elimination (PinnedWakeWords cuStreamWriteValue64_v2, wake_polled retry throttle, depth-1 peer wake_seq poke; 79x-135x fewer cuEventQuery calls, 67x lower max C=16 inter-graph stall)
+
+  flashinfer (b12x)
+    Upstream base:  https://github.com/local-inference-lab/flashinfer @ 03328b4a663864ef233962fa633f28043ef5acdd
+    Wave 47.4 HEAD: 99bb8d16ccf5eaa24b6ce0d8ba48c278fecb29d0 (7 commits ahead of W47.3 3b8a9bdb6)
+    Full patch:     tp3-patches/flashinfer-wave47.4.patch
+    SHA256:         152a5e2e081506d25b55f25a7163e3e9dc80520a14d77d87c9c1d3b50e1ed391
+    Inc. diff:      tp3-patches/diffs/flashinfer-w47.3-to-w47.4.patch (SHA256: 75e0d0ba0047951cb3a33db62f1545f6659ca900cf9ec7c910f1dd827fa3dbe5)
+    Key W47.4 additions:
+      - Merged upstream #235 A4 prefill spill elimination + FC2-to-TopKSum L2 discard
+      - Dynamic (start_sp, end_sp) CuTe DSL PCIeDCPKVReconstruct with compile-time planar_index=True SoA MXFP4 index-page layout (0 spills; 15x faster 32K recon, 22x faster 8K recon)
+      - Zero-DMA SM-P2P PCIeSmP2PAllGather (raw int32 owner top-K broadcast, 6x less wire payload)
+      - Contiguous per-rank packed SMEM-staged DCPKVGatherLaunch with C=1 CTA split (-22.3% C=16 gather latency)
+
+  hyperflare-recipes
+    Upstream base:  https://github.com/local-inference-lab/hyperflare-recipes @ 58c86ad8f931b2b603a00323cc8a009b7f67c981
+    Wave 47.4 HEAD: 28d518f6804bf4058acc1ed304e5fdfe62270f7f (12 commits ahead of W47.3 ef156d42)
+    Full patch:     tp3-patches/hyperflare-recipes-wave47.4.patch
+    SHA256:         2d4f0c4a02f7e88780b72ea413a869f172c665b87d3c3c9ed48703d24936faa8
+    Inc. diff:      tp3-patches/diffs/hyperflare-recipes-w47.3-to-w47.4.patch (SHA256: bea0b6af70419e8cdb3a393e17277835b2091b19961acd8e54606f44aca9b8aa)
+    Key W47.4 additions:
+      - PR #1 (Martin Vit): planar SoA MXFP4 index-page reconstruction + already_mapped guards in fused_mxfp8_wo + CUDA PreparedMXFP4Indexer parity tests
+      - Dynamic PCIeDCPKVReconstruct wiring + prefill DMA overlap on L2/L8/L14
+      - A2 follower scratch_indices reuse (40x -> 10x tiled prefill DCPKVGatherLaunch, -79.8%)
+      - Fused 1-op _fused_owner_topk_kernel (fusing prep + local_to_global + 4-pass MSB radix top-K) + raw-int32 PCIeSmP2PAllGather (-107 kernels/step)
+
+==============================================================================
+Wave 47.3 (2026-12-16, branch wave47-dcp3 — refreshed with PR #1 @ 45f6f912)
+==============================================================================
 
   hyperflare-inference (flare-core)
     Upstream base:  https://github.com/NVIDIA/hyperflare-inference @ c9c0c36410adef787062a47f178e0089035dab3e
     Wave 47.3 HEAD: 5982e54167eff9aba72b75f897ad96c3035b680d (55 commits ahead)
     Patch:          tp3-patches/flare-core-wave47.3.patch
     SHA256:         652b23eadb628459a5bf686e7073ba62c17513a4f25c0cfde832540546bc9861
-    Key additions:
-      - Architecture B DCP=2/3/4 (PAGE_TOKENS=256/384/512) catalog, scheduler, prefix-cache, and checkpoint support
-      - LazyGraph deferred CUDA graph cache (16 prefill / 24 spec slots; DCP-safe 13/8 MiB/slot reserve caps) + -split-ctx<N> support
-      - x86_64 MONITORX/MWAITX + UMONITOR/UMWAIT coherent host waits with SeqCst wake_seq (58-64C CPU)
-      - Ds41FastTokenizer (1,112,064 Unicode scalars bit-exact + ignore_merges guard), EncodeWorkerPool
-      - Guarded disjoint 2-frame Init -> Chunk0 pipelining + ReadinessTimings(enabled=False)
-      - FLARE_ENGRAM_TABLES_DIR and per-table FLARE_ENGRAM_RAM_TABLES/FLARE_ENGRAM_RAM_LAYERS
-      - Optional experimental --elastic-scratch-vmm (DEFAULT OFF; 48 MiB hardened decode slack, poisoned guard, Init shrink eviction)
 
   flashinfer (b12x)
     Upstream base:  https://github.com/local-inference-lab/flashinfer @ 03328b4a663864ef233962fa633f28043ef5acdd
     Wave 47.3 HEAD: 3b8a9bdb6c5b52e41e9794bbd16d804677c9813e (58 commits ahead)
     Patch:          tp3-patches/flashinfer-wave47.3.patch
     SHA256:         aad9e269397075205ca1d255c31659cfeb958c689b197b29d54f574f61e20ccf
-    Key additions:
-      - 188-CTA Sender-Push PCIeDCPKVGather v2 with parallel page-table resolution and ping-pong slot alternation
-      - FI #540 prefill_mg IO mbarrier guard, FI #547 pipelined MXFP8/WO-A TC-GEMV, FI #551 256-bit GEMV & paged decode
-      - FI #548 last-CTA PDL guard on ReadOnlyFnFusedM18 + sibling last-CTA PDL guards on GroupedWoaTCGemvKernel & FusedTensorCoreSigmoidRouterKernel
-      - ClusterMhcPostYNorm use_pdl launch_dependents guard
-      - W4A8 canonical_presplit (0-PRMT FP4 unpack), SM120 consumer PDL defaults, kv_ready_before_pdl plumbing, add3_load_cs/add3_store_cs=True
 
   hyperflare-recipes
     Upstream base:  https://github.com/local-inference-lab/hyperflare-recipes @ 58c86ad8f931b2b603a00323cc8a009b7f67c981
-    Wave 47.3 HEAD: ef156d42246f25ff9648d4faf6bd29dbdb91e6ff (74 commits ahead)
+    Wave 47.3 HEAD: 45f6f9127125cb3b935824bca6fb905b0cf51d36 (75 commits ahead; includes PR #1 planar SoA MXFP4 index fix over ef156d42)
     Patch:          tp3-patches/hyperflare-recipes-wave47.3.patch
-    SHA256:         0db28b80cd7212985d142e03b1f63d99dc7e4b5c7ca4e28b0ce4cb98b3a7eff2
-    Key additions:
-      - Architecture B DCP=2/3/4 (--dcp / --dcp-degree N; GROUP_TOKENS=16, page_tokens=256/384/512, TP=4 DCP=2 mirrored {0,1}/{2,3} subgroups via PeerStorage.for_group + coordinator.register_group, 4-source Active-KV prefill recon, 1-kernel Triton L20 ballot-compact, PreparedOwnerTopK)
-      - Zero-ABI VRAM diet (cuBLAS aux trim, 1-row VP vocab, exact 2 MiB small_peer_slab, declaration pool flush, dspark hoisted mega_workspace)
-      - Full 40+3L W4A8PersistentLayerMegakernel + canonical_presplit + early_release_dependents
-      - Zero wait_pdl=False callers; fixed _verify_metadata_pack_kernel; upstream d68b1fbb join_mhc_fn_sinkhorn mutates_args guard
-      - Unconditional target.wait_stream(main) on P2P side streams + active_steps > 0 draft guard
+    SHA256:         993c0be199590536d60a9aaf35ff1aabca660dd6be1f8ddad9f1641b6c2c124d
