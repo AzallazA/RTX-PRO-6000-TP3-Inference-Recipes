@@ -1,20 +1,21 @@
 # Upstream PR Tracker — Architecture B DCP (`DCP=2/3/4`) + Wave 47.4 Stack
 
-> **Last updated:** 2026-12-17 (18:27 EST)  
-> **Live Upstream PRs:** **`35/35` ALL OPEN, ALL Ready (non-draft) & `MERGEABLE`** across `local-inference-lab/flashinfer`, `local-inference-lab/hyperflare-recipes`, and `NVIDIA/hyperflare-inference`.  
-> **Live `flare-autobot` Board (`35` open PRs — `100%` of stack posted!):**
+> **Last updated:** 2026-12-17 (18:33 EST)  
+> **Live Upstream PRs:** **`34` OPEN (All Ready & `MERGEABLE`) + `1` Closed (Superseded: `#1063`)** across `local-inference-lab/flashinfer`, `local-inference-lab/hyperflare-recipes`, and `NVIDIA/hyperflare-inference`.  
+> **Live `flare-autobot` Board (`34` active open PRs + `1` closed):**
 > - **`20` `Ready To Merge` (`0` Blockers / `0` Should fix):**
 >   - `local-inference-lab/flashinfer` (**`9/9` = 100% GREEN!!**): **`#578`**, **`#579`**, **`#580`**, **`#581`**, **`#582`**, **`#583`**, **`#584`**, **`#585`**, **`#586`**
 >   - `local-inference-lab/hyperflare-recipes` (**`5/13` green!**): **`#497`**, **`#498`**, **`#499`**, **`#500`**, **`#501`**
->   - `NVIDIA/hyperflare-inference` (**`6/13` green!**): **`#1058`** *(sole `flare-core` export change needed for DCP!)*, **`#1085`**, **`#1086`**, **`#1189`**, **`#1194`**, **`#1195`**
+>   - `NVIDIA/hyperflare-inference` (**`6/12` open green!**): **`#1058`** *(sole `flare-core` export change needed for DCP!)*, **`#1085`**, **`#1086`**, **`#1189`**, **`#1194`**, **`#1195`**
 > - **`1` freshly pushed & re-reviewing right now (SM120 1-GPU + real 2-GPU TP CUDA verified!):**
 >   - `local-inference-lab/hyperflare-recipes`: **`#502`** (`ea11816e`, removed `flare::owner_topk_fused` via `wrap_triton`, `do_not_specialize_on_alignment`, **`40/40` SM120 1-GPU + real 2-GPU TP CUDA PASS `33.65s`** + isolated SM120 microbenchmark)
-> - **`12` PRs actively iterating in parallel across `7` isolated workers right now:**
->   - `local-inference-lab/hyperflare-recipes`: **`#505 → #506 → #507 → #508`** (`0` runtime correctness bugs found in `#508` R2; rebasing onto `#502` `ea11816e` + fixing remaining R2 cleanups), **`#509 → #510 → #511`** (fixing R2 items)
+> - **`12` PRs actively iterating in parallel across isolated workers right now:**
+>   - `local-inference-lab/hyperflare-recipes`: **`#505 → #506 → #507 → #508`** (`0` runtime correctness bugs found in `#508` R2; rebasing onto `#502` `ea11816e` + fixing remaining R2 cleanups), **`#509 → #510 → #511`** (R2 fixes complete, in final pre-push review + SM120 GPU verification!)
 >   - `NVIDIA/hyperflare-inference`: **`#1192`**, **`#1193`**, **`#1197`**, **`#1203`** (`FC-B5` Fast BPE), **`#1204`** (`FC-B4b`, unbundling to pure 2-frame pipelining + wire v12)
-> - **`2` `Review Stopped` (Policy / Supersession):**
->   - `hyperflare-inference#1063`: Superseded by open `#1039` + `#1156`
->   - `hyperflare-inference#1196` (`lazy_graphs`): Halted by bot citing pre-DCP `#927` closure — kept open pending maintainer sign-off & isolated `DCP=3` A/B receipt (`+2.36M` KV)
+> - **`1` `Review Stopped` (Maintainer Policy Gate):**
+>   - `hyperflare-inference#1196` (`lazy_graphs`): Halted by bot citing pre-DCP `#927` closure — kept open pending maintainer sign-off & isolated `DCP=3` A/B receipt (`+2.36M` static KV)
+> - **`1` Closed (Superseded):**
+>   - `hyperflare-inference#1063`: Closed as superseded — its base (`#1058`) is already `Ready To Merge`, multi-collective capture is covered by `#1039` (and locally via `_CompositeCaptureCollective` in `hyperflare-recipes#506`/`#478`), and compact pool priming is covered by `#1156` (nothing in DCP or Wave 47.4 depends on `#1063`).
 > >
 > **Pure-Upstream `origin/main` `DCP=3` vs Non-DCP A/B Proof (unmodified `flare @ a0df39ba`, `1.88M → 4.94M` `2.63×` static KV, full cert + logs):**  
 > [DeepSeek-V4.1-Flash Hyperflare-tp3-dcp3-upstream-main-20261217](DeepSeek-V4.1-Flash%20Hyperflare-tp3-dcp3-upstream-main-20261217/README.md)  
@@ -45,7 +46,7 @@ flowchart LR
         O1058["#1058 Ready To Merge"]
         O1085["#1085 Ready To Merge"]
         O1086["#1086 Ready To Merge"]
-        O1063["#1063 Superseded (#1039/#1156)"]
+        O1063["#1063 Closed (Superseded)"]
     end
 
     subgraph FI["FlashInfer DCP (5/5 Ready To Merge!)"]
@@ -84,14 +85,14 @@ flowchart LR
 
 ---
 
-## 1. Earlier Open PRs (`NVIDIA/hyperflare-inference` — `4` PRs, All Ready & `MERGEABLE`)
+## 1. Earlier Open PRs (`NVIDIA/hyperflare-inference` — `3` Open Ready & `MERGEABLE`, `1` Closed)
 
 | PR | Autobot Status | Title | Role & Merge Notes |
 |---|---|---|---|
 | **[`#1058`](https://github.com/NVIDIA/hyperflare-inference/pull/1058)** | **`Ready To Merge`** | `feat(ignition,heliopause): add trial graph pools, aux cuBLAS seed opt-out, warmup-pool zeroing, and allocation-boundary disposable memset` | **Only `flare-core` code change needed for DCP export** — pushed on `d5ef0773` with `7/7` Rust CUDA + `22/22` Python CUDA PASS (`134.21s`). |
 | **[`#1085`](https://github.com/NVIDIA/hyperflare-inference/pull/1085)** | **`Ready To Merge`** | `fix(helios): prevent pipelined errored-request resurrection and forecast pollution` | Re-verified **`0B/0S`** on fresh rebase `79c503bb` onto `d5ef0773`; awaiting dismissal of pre-trim human review. |
 | **[`#1086`](https://github.com/NVIDIA/hyperflare-inference/pull/1086)** | **`Ready To Merge`** | `refactor(helios,selene): avoid PrefixHistory clones on publish, speed up eager block hashing, and fast-path empty index lookups` | `0` Blockers / `0` Should fix. |
-| **[`#1063`](https://github.com/NVIDIA/hyperflare-inference/pull/1063)** | `Review Stopped` (Superseded) | `feat(ignition): support multi-collective capture and compact pool prime plan` | Superseded by open `#1039` (multi-collective capture) + `#1156` (pool prime rewrite with `-32` to `-84 MiB` A/B & 8 CUDA tests). |
+| **[`#1063`](https://github.com/NVIDIA/hyperflare-inference/pull/1063)** | **`Closed` (Superseded)** | `feat(ignition): support multi-collective capture and compact pool prime plan` | **Closed as superseded (not required by DCP or Wave 47.4):** its base (`#1058`) is already `Ready To Merge`, multi-collective capture is covered by open `#1039` (and locally via `_CompositeCaptureCollective` in `hyperflare-recipes#506`/`#478`), and compact pool priming is covered by open `#1156` (with measured `-32` to `-84 MiB` A/B & 8 CUDA tests). |
 
 ---
 
@@ -160,7 +161,7 @@ flowchart LR
 
 ## 4. Wave 47.4 Submission Completeness
 
-All **`35/35`** planned PRs across `local-inference-lab/flashinfer` (`9`), `local-inference-lab/hyperflare-recipes` (`13`), and `NVIDIA/hyperflare-inference` (`13`) are now **open and Ready (non-draft)** on GitHub (`0` unposted items remaining).
+All **`34`** active planned PRs across `local-inference-lab/flashinfer` (`9`), `local-inference-lab/hyperflare-recipes` (`13`), and `NVIDIA/hyperflare-inference` (`12` open + `1` closed as superseded: `#1063`) are posted and tracked (`0` unposted items remaining).
 
 ---
 
