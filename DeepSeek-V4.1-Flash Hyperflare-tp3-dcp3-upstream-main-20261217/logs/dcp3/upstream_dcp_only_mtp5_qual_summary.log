@@ -1,0 +1,57 @@
+XID_BEFORE=2 MODE=all PKG=/mnt/ai_a/wave47-dcp3-cores/models/DeepSeek-V4.1-Flash-1214/gb202-tp3-202612171235 BIN=/home/aabduh/ds41-tp3/work/upstream-dcp-only/bin/flare TAG=upstream_dcp_only_mtp5
+=== [upstream_dcp_only_mtp5_adaptive] Booting /mnt/ai_a/wave47-dcp3-cores/models/DeepSeek-V4.1-Flash-1214/gb202-tp3-202612171235 (Stock flare-core @ a0df39ba, default 64MiB headroom) ===
+[upstream_dcp_only_mtp5_adaptive] ready in 83s (pid=1578770)
+[ PENDING  ] Prepare execution.  0.0s
+[    OK    ] Prepare execution.  concurrency 16 · 270 graphs uploaded  1.7s
+[ PENDING  ] Plan cache.  0.0s
+[    OK    ] Plan cache.  per GPU: 92.96 GiB loaded · 1.42–1.45 GiB cache budget · 12856 KV pages · 389 shared snapshot slots  0.0s
+[ PENDING  ] Allocate cache.  0.0s
+[    OK    ] Allocate cache.  4.2 GiB · 4936704 KV tokens · 389 shared snapshot slots · limited by memory  0.1s
+[    OK    ] Startup complete.  81.6s
+flare_total_kv_pages 12856
+flare_total_kv_tokens 4936704
+=== [QUAL] 1. Coherence + 32K Cold & Prefix-Resume Needles ===
+COHERENCE: '1813' usage: {'prompt_tokens': 44, 'completion_tokens': 34, 'total_tokens': 78, 'prompt_tokens_details': {'cached_tokens': 0}, 'completion_tokens_details': {'reasoning_tokens': 30}}
+NEEDLE_32K_COLD: 'ZEBRA-7491' usage: {'prompt_tokens': 7562, 'completion_tokens': 29, 'total_tokens': 7591, 'prompt_tokens_details': {'cached_tokens': 0}, 'completion_tokens_details': {'reasoning_tokens': 21}}
+NEEDLE_32K_RESUME: '1947-ARBEZ' usage: {'prompt_tokens': 7556, 'completion_tokens': 110, 'total_tokens': 7666, 'prompt_tokens_details': {'cached_tokens': 0}, 'completion_tokens_details': {'reasoning_tokens': 102}}
+SMOKE_AND_32K_NEEDLES=PASS
+=== [QUAL] 2. 1M-Token Exact Needle Retrieval ===
+1M_NEEDLE: prompt_tokens=988,795 wall=16.59s client_tok_s=59,592 answer='OBSIDIAN-1000K-74921' PASS=True
+=== [QUAL] 3. ESTONIA (60) + HOTEL (60) + LAVD (20) ===
+[upstream_dcp_only_mtp5] ESTONIA: 60/60 exact (expected 60) | wrong=0 | trunc=0 | errs=0 | wrong_details=[]
+[upstream_dcp_only_mtp5] ESTONIA: GATE_PASS (60/60)
+[upstream_dcp_only_mtp5] HOTEL: 60/60 exact (expected 60) | wrong=0 | trunc=0 | errs=0 | wrong_details=[]
+[upstream_dcp_only_mtp5] HOTEL: GATE_PASS (60/60)
+[upstream_dcp_only_mtp5] LAVD: 20/20 exact (expected 20) | wrong=0 | trunc=0 | errs=0 | wrong_details=[]
+[upstream_dcp_only_mtp5] LAVD: GATE_PASS (20/20)
+=== [QUAL] 4. Custom Workloads + VISION 24/24 + 512K ===
+  Mixed decode: 35 reqs, 8960 tok in 15.0s -> 598.8 agg tok/s | errs=0
+  24 turns in 2.70s | prefix cache hit=99.78% (460784/461805) | gen=808.0 tok/s
+  512K needle: PASS | tok=510074 | dt=10.20s (50021.9 client tok/s) | got='SAPPHIRE-51209'
+  Vision: 24/24 PASS in 1.57s | fails=[]
+=== [BENCH] 1a. 600W STOCK Cold Prefill (8k..256k) ===
+=== [BENCH] 1b. 600W STOCK Cold Prefill (512k..1000k, cooled) ===
+=== [BENCH] 2a. 600W OC Cold Prefill (8k..256k) ===
+=== [BENCH] 2b. 600W OC Cold Prefill (512k..1000k, cooled) ===
+=== [BENCH] 3. 450W OC Sustained Decode (32k,128k,256k x C=1,4,8,16; 30s/cell) ===
+CPU_TEMP_POST_DECODE: Tctl:         +75.9°C   
+=== [HIGHCTX] 450W OC High-Context Decode (512k & 1000k; 30s/cell) ===
+[upstream_dcp_only_mtp5_adaptive] ZERO server errors
+=== [QUAL] 5. Fixed-Draft d=5 (C=1 -> C=2 -> C=1, 12/12) ===
+=== [upstream_dcp_only_mtp5_fixed_d5] Booting /mnt/ai_a/wave47-dcp3-cores/models/DeepSeek-V4.1-Flash-1214/gb202-tp3-202612171235 (Stock flare-core @ a0df39ba, default 64MiB headroom) ===
+[upstream_dcp_only_mtp5_fixed_d5] ready in 82s (pid=1840342)
+[ PENDING  ] Prepare execution.  0.0s
+[    OK    ] Prepare execution.  concurrency 16 · 270 graphs uploaded  1.6s
+[ PENDING  ] Plan cache.  0.0s
+[    OK    ] Plan cache.  per GPU: 92.96 GiB loaded · 1.42–1.45 GiB cache budget · 12856 KV pages · 389 shared snapshot slots  0.0s
+[ PENDING  ] Allocate cache.  0.0s
+[    OK    ] Allocate cache.  4.2 GiB · 4936704 KV tokens · 389 shared snapshot slots · limited by memory  0.1s
+[    OK    ] Startup complete.  80.5s
+flare_total_kv_pages 12856
+flare_total_kv_tokens 4936704
+  c1_before : 3/3 ok | mean_ctok=168
+  c2_pair   : 6/6 ok | mean_ctok=144.2
+  c1_after  : 3/3 ok | mean_ctok=155.7
+[upstream_dcp_only_mtp5_fixed_d5] ZERO server errors
+XID_BEFORE=2 XID_AFTER=2 XID_DELTA=0
+CERT_AND_BENCH_UPSTREAM_DCP_ONLY_DONE=0 MODE=all

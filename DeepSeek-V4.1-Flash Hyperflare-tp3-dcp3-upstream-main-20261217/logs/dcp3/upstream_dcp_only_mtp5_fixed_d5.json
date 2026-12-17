@@ -1,0 +1,26 @@
+{
+  "url": "http://127.0.0.1:15016",
+  "model": "DeepSeek-V4.1-Flash",
+  "results": {
+    "fixed_draft": {
+      "phases": {
+        "c1_before": {
+          "ok": 3,
+          "total": 3,
+          "mean_ctok": 168
+        },
+        "c2_pair": {
+          "ok": 6,
+          "total": 6,
+          "mean_ctok": 144.2
+        },
+        "c1_after": {
+          "ok": 3,
+          "total": 3,
+          "mean_ctok": 155.7
+        }
+      },
+      "errors": 0
+    }
+  }
+}

@@ -1,0 +1,53 @@
+╭──────────────────────────── NVIDIA P2P Override ─────────────────────────────╮
+│ Effective: yes                                                               │
+│ Configured file: yes (/etc/modprobe.d/nvidia-p2p-override.conf)              │
+│ Runtime: ForceP2P=0x11; RMForceP2PType=1; RMPcieP2PType=2;                   │
+│ GrdmaPciTopoCheckOverride=1; EnableResizableBar=1; DmaRemapPeerMmio=1        │
+╰──────────────────────────────────────────────────────────────────────────────╯
+╭─────────────────────────────── Configuration ────────────────────────────────╮
+│ LLM Inference Benchmark                                                      │
+│ Model: Qwen3.5 @ 127.0.0.1:15016                                             │
+│ Decode concurrency: [1, 2, 4, 8, 16, 32, 64, 128]                            │
+│ Decode contexts: ['0', '16k', '32k', '64k', '128k']                          │
+│ Decode: skipped (--prefill-only) | Max tokens: 8192                          │
+│ Pre-decode warmup: C=1 max-runnable context for 3s                           │
+│ Exact-loop guard: enabled | Output preview: unavailable in plain mode        │
+│ Prefill-only: standalone cold profile (auto) | Sustained decode: 0 cells     │
+╰──────────────────────────────────────────────────────────────────────────────╯
+Engine: Flare (detected from metrics)  Models: ['DeepSeek-V4.1-Flash']
+KV cache budget (Flare metrics): 4,936,704 tokens
+Max running requests: 80 (dropped C=128)
+Model context length: 1,048,320 tokens
+Prefill tests: standalone cold profile ['512k', '768k', '1000k']
+Calibrating padding text (run=rdpgotekzuxp, up to 1000k)...
+  Token targeting: single-point estimate from 8k (use --token-targeting exact 
+for /tokenize binary search)
+  Calibrated: 6.35 chars/token, wrapper=138 tok (cached, source=8k)
+  512k: 3,331,777 chars (524,283 tokens)
+  768k: 4,998,214 chars (786,426 tokens)
+  1000k: 6,508,368 chars (1,023,996 tokens)
+Done.
+
+
+
+llm-decode-bench v0.9.2
+Prefill Speed (C=1, client ISL / TTFT)                                          
+                                                                                
+                                        Client        Server    PCIe rx/tx      
+  Context      Tokens   TTFT (s)         tok/s         tok/s           avg   N  
+ ────────────────────────────────────────────────────────────────────────────── 
+  512k        524,285       9.03        58,032    58,447 (2)   63091/59194   2  
+  768k        786,428      14.30        55,014    55,420 (1)   56939/59472   1  
+  1000k     1,023,998      19.57        52,314    52,657 (1)   69597/69408   1  
+                                                                                
+Client tok/s = prompt_tokens / TTFT. Integrated scout rows come from the 
+prefix-cache scout request that decode needs anyway. Server tok/s is optional 
+Prometheus validation when the engine exports prefill counters and the exact 
+counter delta is uncontaminated; for vLLM this uses newly computed KV tokens and
+for HyperFlare/Helios this uses cold prefill tokens divided by non-speculative 
+GPU replay time.
+
+
+Results saved to 
+/home/aabduh/bench-results/ds41-upstream-dcp-only/eval_dcp3/upstream_dcp_only_mt
+p5_prefill_600w_stock_highctx.json

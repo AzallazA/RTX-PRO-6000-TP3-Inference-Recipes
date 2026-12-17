@@ -1,0 +1,60 @@
+# Versions — DeepSeek-V4.1-Flash-1214 Pure-Upstream origin/main + Arch B DCP-Only A/B (2026-12-17)
+
+NVIDIA driver            615.71.09 (ECC OFF, 3x RTX PRO 6000 Blackwell Workstation Edition 96 GB, SM120)
+CUDA toolkit             13.3 (/usr/local/cuda, V13.3.73); CUDA 13.1+ required for SM120 CuTe DSL kernels
+Python (.venv)           3.12.13 (uv-managed)
+torch                    2.14.1+cu132
+triton                   3.8.0
+nvidia-cutlass-dsl       4.8.1
+flashinfer-python        0.7.3 (overlaid by b12x from local-inference-lab/flashinfer + pure-DCP patch)
+safetensors              0.8.0
+rustc / cargo            1.93.1
+
+Checkpoint tested:
+  DeepSeek-V4.1-Flash-1214   deepseek-ai/DeepSeek-V4.1-Flash-1214 (476 GiB, native MXFP4 MoE + native FP8 Engram)
+
+Exported Cores (same-commit A/B, served by identical unmodified bin/flare @ a0df39ba):
+  origin/main DCP=3-Only:    gb202-tp3-202612171235  (90 graphs, 6,016 kernels/rank, 4,936,704 KV tok / 12,856 pg / 389 snaps)
+  origin/main Non-DCP Ctrl:  gb202-tp3-202612171422  (90 graphs, 4,884 kernels/rank, 1,878,656 KV tok / 14,677 pg / 444 snaps)
+
+==============================================================================
+Pure-Upstream origin/main + Architecture B DCP-Only Stack (2026-12-17)
+==============================================================================
+
+  hyperflare-inference (flare-core)
+    Upstream base:  https://github.com/NVIDIA/hyperflare-inference @ a0df39ba0943e6fa75072600f3da433b0c1167f5
+    Serving binary: 0 lines diff vs a0df39ba (helios / selene / flare-cli 100% unmodified upstream!)
+    Exporter HEAD:  a4db21bda63dc85ff81457a6056ed9e2afd3d3b5 (1 commit, exporter-only)
+    Patch:          patches/flare-core-a0df39ba-heliopause-memset-boundary-only.patch
+    SHA256:         bf41458fa277e88988247c07752c73ab5cbefabfc3ef737a3a09ab2d31674fb0
+    Scope:          1 file (heliopause/src/export/capture.rs, +43 LOC impl / +66 LOC unit tests):
+                    split disposable cuMemsetD8_v2 clear ranges at allocation boundaries to prevent
+                    CUDA_ERROR_INVALID_VALUE across adjacent mapped-host/external allocations
+                    (open upstream as NVIDIA/hyperflare-inference#1058). Zero changes to bin/flare.
+
+  flashinfer (b12x)
+    Upstream base:  https://github.com/local-inference-lab/flashinfer @ 2a609f33da9d1704204503b8eb5a30cceb9d9133
+    DCP-only HEAD:  fac3a6b2d0b0514aec87ca1e24cc731d568e5d3d (2 commits, 21 files, +7,798 / -104)
+    Patch:          patches/flashinfer-2a609f33d-to-dcp-only.patch
+    SHA256:         4af175c169b9c2133ae13b147601dde0ffbcbc9b5c20ed82ac56ecee891c3925
+    Scope:          0 non-DCP kernel changes, 0 wait_pdl=False calls:
+      - ac6c5c428: Architecture B DCP SM-P2P primitives (packed SMEM-staged PCIeDCPKVGather,
+                   dynamic (start_sp, end_sp) CuTe DSL PCIeDCPKVReconstruct with compile-time
+                   planar_index=True SoA MXFP4 index-page layout, zero-DMA raw-int32 PCIeSmP2PAllGather)
+      - fac3a6b2d: DCP hierarchical block export, force_newest_rows owner gate, and block filter/expand
+                   + full unit test suite (test_dcp3_hierarchical_blocks, test_pcie_dcp_kv_gather,
+                     test_pcie_dcp_kv_reconstruct, test_pcie_sm_allgather)
+
+  hyperflare-recipes
+    Upstream base:  https://github.com/local-inference-lab/hyperflare-recipes @ ba5776820a0dca643d7e05670f39bd5b9db4b3a6
+    DCP-only HEAD:  bc44cec145991ae5020101fe5ea05e247dcaac3c (4 commits, 19 files, +9,205 / -395)
+    Patch:          patches/hyperflare-recipes-ba577682-to-dcp-only.patch
+    SHA256:         09c9b39408d15fd2fd755de49a91a19eba943c60aeac56a0cb1758bd80fabe33
+    Scope:          Pure Architecture B DCP=2/3/4 wiring + stock upstream flare-core compatibility:
+      - e3740cc3: Architecture B DCP=2/3/4 (incl. Martin Vit PR #1 planar SoA MXFP4 index-page
+                  layout + already_mapped guards in fused_mxfp8_wo, dynamic SM-P2P recon, A2 follower
+                  scratch_indices reuse, fused 1-op _fused_owner_topk_kernel, raw-int32 SM-P2P broadcast)
+      - 4ddc1ac6: _CompositeCaptureCollective multi-collective capture, tuning-owner release, and
+                  config.dcp guards for 100% unmodified upstream flare-core
+      - 7c4d3f92: Guard tuning borrow against unbacked ScratchPool and DynamicRegion spans
+      - bc44cec1: Pass slot/prefix/submitted offsets to packed_speculation kernels (PR #451 follow-up)
