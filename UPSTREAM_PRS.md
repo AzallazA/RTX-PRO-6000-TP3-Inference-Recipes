@@ -1,23 +1,22 @@
 # Upstream PR Tracker — Architecture B DCP (`DCP=2/3/4`) + Wave 47.4 Stack
 
-> **Last updated:** 2026-12-17 (20:52 EST)  
+> **Last updated:** 2026-12-17 (21:27 EST)  
 > **Live Upstream PRs:** **`2` MERGED + `31` OPEN (All Ready) + `2` Closed (Superseded: `#1063`, `#1204`)** across `local-inference-lab/flashinfer`, `local-inference-lab/hyperflare-recipes`, and `NVIDIA/hyperflare-inference`.  
 > **Live `flare-autobot` Board (`35` tracked PRs total):**
 > - **`2` MERGED into upstream `NVIDIA/hyperflare-inference@main`!!**
 >   - **`#1058`** (`63f15e32`, `00:57:54Z`) — *sole `flare-core` requirement for DCP export is now LIVE on `main`!*
 >   - **`#1194`** (`427ac543`, `00:58:24Z`) — *rotated per-rank `decl_key` reconciliation (companion to `#511`) is now LIVE on `main`!*
-> - **`20` Open `Ready To Merge` (`0` Blockers / `0` Should fix):**
+> - **`21` Open `Ready To Merge` (`0` Blockers / `0` Should fix) — `23` CLEARED TOTAL!**
 >   - `local-inference-lab/flashinfer` (**`9/9` = 100% GREEN!**): **`#578`**, **`#579`**, **`#580`**, **`#581`**, **`#582`**, **`#583`**, **`#584`**, **`#585`**, **`#586`**
 >   - `local-inference-lab/hyperflare-recipes` (**`6/13` green!**): **`#497`**, **`#498`**, **`#499`**, **`#500`**, **`#501`**, **`#502`**
->   - `NVIDIA/hyperflare-inference` (**`5` open green!**): **`#1085`** *(rebased clean on `b4f58df6` @ `d0daeb2b`)*, **`#1086`**, **`#1189`** *(`7ca1027d`, clean)*, **`#1195`**, **`#1203`** *(JUST LANDED `Ready To Merge` on `0d739477` — `0` Blockers / `0` Should fix!!)*
-> - **`10` Active Re-Review / Verification (`@flare-autobot`):**
+>   - `NVIDIA/hyperflare-inference` (**`6` open green + `2` merged = `8/10` actionable cleared!!**): **`#1085`** *(re-confirmed `0B/0S/0Sub` on `b4f58df6` @ `d0daeb2b`!)*, **`#1086`**, **`#1189`** *(`7ca1027d`, clean)*, **`#1193`** *(JUST LANDED `Ready To Merge` — `0B/0S/0Sub` on `be643176`!!)*, **`#1195`**, **`#1203`** *(`0d739477`, clean)*
+> - **`9` Active Re-Review / Parallel Fix (`@flare-autobot`):**
 >   - `local-inference-lab/hyperflare-recipes` (**`7` active!**):
->     - **`#505 → #506 → #507 → #508`** (`12b91f36 → 00f216e1 → 435cd3aa → d56b899f`): R4 landed on `#506`/`#507` with **`0` code-correctness blockers** (stacking/owner-approval/FlashInfer-merge gates + tiny Should Fixes); `#505`/`#508` queued on bot
+>     - **`#505 → #506 → #507 → #508`** (`12b91f36 → 00f216e1 → 435cd3aa → d56b899f`): R4 landed on `#505`/`#506`/`#507` with **`0` code-correctness blockers** (FlashInfer-merge/stacking/owner-approval gates + tiny Should Fixes); `#508` queued on bot
 >     - **`#509 → #510 → #511`** (`04ad09fb → a0ca4e8e → 0a086b7c`): pushed R3 & pinged (SM120 GPU `80`/`30`/`47` PASS), queued on bot
->   - `NVIDIA/hyperflare-inference` (**`3` active!**):
->     - **`#1192`** (`0e7d7ec8` local on `b4f58df6`): rescoped to standalone `AsyncTransfer` `PinnedWakeWords` (`+348/-27` prod Rust, `0` warnings, `16/16` TLA+ models); running paired `AsyncTransfer` 3-GPU A/B before push
->     - **`#1193`** (`a0dc7892` local on `b4f58df6`): `ParkMode::X86Wait` deferred, `0` code bugs, 5-trial 3-GPU A/B vs `b4f58df6` **`C=1 +8.9%`**, **`C=8 +0.7%` (`-15.3%` TTFT)**, **`cpu_sys -86.3%`**, **`-10.15°C`** (running clean isolated-cache steady-state 3-trial A/B before push)
->     - **`#1197`** (`8dd2e053`, `mergeable: true / clean` on `b4f58df6`): R3 landed with `0` code-correctness bugs (`@lukealonso` contract sign-off + comparative `>276K` served A/B + hot-path zero-alloc polish remaining)
+>   - `NVIDIA/hyperflare-inference` (**only `2` left!**):
+>     - **`#1192`** (`0e7d7ec8` local on `b4f58df6`): rescoped to standalone `AsyncTransfer` `PinnedWakeWords` (`+348/-27` prod Rust, `0` warnings, `16/16` TLA+ models); adding `pause()/start()` re-seed test + full Layer-1/GPU receipts before push
+>     - **`#1197`** (`8dd2e053`, clean on `b4f58df6`): fixing R4 Blocker 3 (unmeasured variant `RefreshStart`), Should Fix 1–2 (base/variant cold-seed isolation + zero-alloc `add_prefill_candidate`), and running comparative `381K` served A/B on 3 GPUs
 > - **`1` `Review Stopped` (Maintainer Policy Gate):**
 >   - `hyperflare-inference#1196` (`lazy_graphs`): Halted by bot citing pre-DCP `#927` closure — kept open pending maintainer sign-off; `#1178` merge conflict resolved locally for isolated `DCP=3` TP=3 A/B comparison (`+2.36M` static KV)
 > - **`2` Closed (Superseded by Merged Upstream PRs):**
@@ -151,11 +150,11 @@ flowchart LR
 | **[`#510`](https://github.com/local-inference-lab/hyperflare-recipes/pull/510)** | Re-reviewing (`a0ca4e8e`) | Decode / VRAM | `perf(deepseek41): wire decode overlap, shared pool0 megakernel workspace, and safe VRAM reclaim` | **Pushed R3 + pinged `@flare-autobot`**: rebased onto `#509` (`04ad09fb`), restored `**_dma_runtime_kwargs(...)` on both wrapper branches, guarded `inspect.signature`, **`30/30` SM120 GPU PASS (`4.90s`)** |
 | **[`#511`](https://github.com/local-inference-lab/hyperflare-recipes/pull/511)** | Re-reviewing (`0a086b7c`) | VRAM / TP3 | `perf(deepseek41): rotate unpadded (3,3,2) attention groups across TP=3 layers` | **Pushed R3 + pinged `@flare-autobot`**: aligned `lcm_shards=3` predicate, handled `op.precompacted_src` + `g.single` segments, fixed SM120 Triton 3.x `constexpr` reassignment in `weight_gather.py`, **`#1194` now merged on `main`**, **`47/47` SM120 GPU PASS (`5.72s`)** |
 
-### `NVIDIA/hyperflare-inference` (`8` PRs — `1` MERGED, `1` Open `Ready To Merge`, `4` Active, `1` `Review Stopped`, `1` Closed)
+### `NVIDIA/hyperflare-inference` (`8` PRs — `1` MERGED, `3` Open `Ready To Merge`, `2` Active, `1` `Review Stopped`, `1` Closed)
 | PR | Autobot Status | Category | Title | Live Fix / Verification Status |
 |---|---|---|---|---|
-| **[`#1192`](https://github.com/NVIDIA/hyperflare-inference/pull/1192)** | Iterating R3 (Rescoping `AsyncTransfer`) | Host Dispatch Perf | `perf(helios): eliminate ThreadedExecutor & AsyncTransfer cuEventQuery mutex storm via coherent wake words` | R3 confirmed `AsyncTransfer` `PinnedWakeWords` 100% bug-free; rescoping cleanly onto `b4f58df6` to standalone `AsyncTransfer` `PinnedWakeWords` (eliminating `#1193` overlap & inert x86_64 `threaded.rs` branches) |
-| **[`#1193`](https://github.com/NVIDIA/hyperflare-inference/pull/1193)** | Iterating R3 (`0` Should fix, `0` code bugs) | Host Power/Thermal | `perf(helios): add x86_64 MONITORX/MWAITX and UMONITOR/UMWAIT coherent host waits` | R3 confirmed `0` code bugs & `-10.66°C` / `-82.8% cpu_sys`; rebasing onto `b4f58df6`, deferring unexercised `ParkMode::X86Wait` out of `#1193`, and re-running paired 3-GPU A/B vs current `main` |
+| **[`#1192`](https://github.com/NVIDIA/hyperflare-inference/pull/1192)** | Iterating R3 (Rescoped `AsyncTransfer`) | Host Dispatch Perf | `perf(helios): gate AsyncTransfer cuEventQuery polling via pinned coherent wake words` | Rescoped cleanly onto `b4f58df6` (`+348/-27` prod Rust, `0` `#1193` overlap); adding `pause()/start()` re-seed test + GPU receipts before push |
+| **[`#1193`](https://github.com/NVIDIA/hyperflare-inference/pull/1193)** | **`Ready To Merge`** (`be643176`) | Host Power/Thermal | `perf(helios): add x86_64 MONITORX/MWAITX and UMONITOR/UMWAIT coherent host waits` | **`0` Blockers / `0` Should fix / `0` Subtract** on `b4f58df6` (`mergeable: true / clean`); 8-trial (16-run) 3-GPU A/B **`C=1 +4.1%`**, **`C=8 +0.1%` (`-11.2%` TTFT)**, **`cpu_sys -86.4%`**, **`-10.64°C` (`-11.37°C` peak)** |
 | **[`#1194`](https://github.com/NVIDIA/hyperflare-inference/pull/1194)** | **`MERGED` (`427ac543`)** | Prep Fix | `fix(ignition): reconcile rotated per-rank declarations by decl_key` | **MERGED into `main` (`2026-12-18T00:58:24Z`)!** Unblocks `#511`'s `flare-core` dependency. |
 | **[`#1195`](https://github.com/NVIDIA/hyperflare-inference/pull/1195)** | **`Ready To Merge`** | Prep Fix | `fix(ignition): omit grammar readiness_interval when readiness timings are disabled` | **`0` Blockers / `0` Should fix** on `59d1817f` (rescoped pure 2-file descriptor-guard bugfix) |
 | **[`#1196`](https://github.com/NVIDIA/hyperflare-inference/pull/1196)** | `Review Stopped` (Maintainer Sign-Off) | Static KV Capacity | `feat(helios): add lazy_graphs deferred CUDA graph cache, VRAM reserve caps, and prewarm` | Halted by bot citing pre-DCP `#927` closure; kept open for maintainer sign-off (`#1178` conflict resolved locally for isolated `DCP=3` TP=3 A/B: `+2.36M` KV) |
