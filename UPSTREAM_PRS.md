@@ -1,24 +1,23 @@
 # Upstream PR Tracker — Architecture B DCP (`DCP=2/3/4`) + Wave 47.4 Stack
 
-> **Last updated:** 2026-12-17 (20:19 EST)  
+> **Last updated:** 2026-12-17 (20:52 EST)  
 > **Live Upstream PRs:** **`2` MERGED + `31` OPEN (All Ready) + `2` Closed (Superseded: `#1063`, `#1204`)** across `local-inference-lab/flashinfer`, `local-inference-lab/hyperflare-recipes`, and `NVIDIA/hyperflare-inference`.  
 > **Live `flare-autobot` Board (`35` tracked PRs total):**
 > - **`2` MERGED into upstream `NVIDIA/hyperflare-inference@main`!!**
 >   - **`#1058`** (`63f15e32`, `00:57:54Z`) — *sole `flare-core` requirement for DCP export is now LIVE on `main`!*
 >   - **`#1194`** (`427ac543`, `00:58:24Z`) — *rotated per-rank `decl_key` reconciliation (companion to `#511`) is now LIVE on `main`!*
-> - **`19` Open `Ready To Merge` (`0` Blockers / `0` Should fix):**
+> - **`20` Open `Ready To Merge` (`0` Blockers / `0` Should fix):**
 >   - `local-inference-lab/flashinfer` (**`9/9` = 100% GREEN!**): **`#578`**, **`#579`**, **`#580`**, **`#581`**, **`#582`**, **`#583`**, **`#584`**, **`#585`**, **`#586`**
 >   - `local-inference-lab/hyperflare-recipes` (**`6/13` green!**): **`#497`**, **`#498`**, **`#499`**, **`#500`**, **`#501`**, **`#502`**
->   - `NVIDIA/hyperflare-inference` (**`4` open green!**): **`#1085`** *(rebasing onto newly merged `#1118`)*, **`#1086`**, **`#1189`** *(JUST LANDED `Ready To Merge` on `7ca1027d` post-`#1178` rebase!)*, **`#1195`**
-> - **`11` Active Re-Review / Parallel Fix (`@flare-autobot`):**
->   - `local-inference-lab/hyperflare-recipes` (**`7/7` remaining pushed & pinged!**):
->     - **`#505 → #506 → #507 → #508`** (`12b91f36 → 00f216e1 → 435cd3aa → d56b899f`): deleted dead legacy chunked recon fallback (~850 lines net, 3 new `flare::` ops), fixed `self.record_bytes` `_Unavailable` tracing, deduplicated finalizers; direct SM120 1+2-GPU CUDA **`104`/`116`/`122` PASS** + **`54/54` non-DCP PASS**
->     - **`#509 → #510 → #511`** (`04ad09fb → a0ca4e8e → 0a086b7c`): fixed `split_phase` `SymInt` coercion, DMA wrapper kwargs, `world=3, lcm_shards=3` predicate, and SM120 Triton 3.x constexpr reassignment in `weight_gather.py`; direct SM120 GPU CUDA **`80`/`30`/`47` PASS**
->   - `NVIDIA/hyperflare-inference` (**`4` active!**):
->     - **`#1192`** (iterating R3 — `AsyncTransfer` `PinnedWakeWords` verified bug-free): rescoping cleanly onto `b4f58df6` to standalone `AsyncTransfer` `PinnedWakeWords` (eliminating `#1193` overlap & inert x86_64 `threaded.rs` branches)
->     - **`#1193`** (iterating R3 — `0` Should fix, `0` code bugs): rebasing onto `b4f58df6`, deferring unexercised `ParkMode::X86Wait` out of `#1193`, and re-running paired 3-GPU A/B against current `main`
->     - **`#1197`** (`a438210c`, rebasing onto `#1118` `b4f58df6`): live 3-GPU A/B **`4/4` needle recall up to `381,344` tokens** crossing `276,480` (`62.7–63.2K tok/s`, `0%` non-split regression)
->     - **`#1203`** (`0d739477`, clean, re-reviewing): live 3-GPU HTTP `/v1/messages/count_tokens` A/B **`6.91×–17.01×` faster** (`20.3×` less CPU), Docker/release `Oniguruma.txt` packaging fixed
+>   - `NVIDIA/hyperflare-inference` (**`5` open green!**): **`#1085`** *(rebased clean on `b4f58df6` @ `d0daeb2b`)*, **`#1086`**, **`#1189`** *(`7ca1027d`, clean)*, **`#1195`**, **`#1203`** *(JUST LANDED `Ready To Merge` on `0d739477` — `0` Blockers / `0` Should fix!!)*
+> - **`10` Active Re-Review / Verification (`@flare-autobot`):**
+>   - `local-inference-lab/hyperflare-recipes` (**`7` active!**):
+>     - **`#505 → #506 → #507 → #508`** (`12b91f36 → 00f216e1 → 435cd3aa → d56b899f`): R4 landed on `#506`/`#507` with **`0` code-correctness blockers** (stacking/owner-approval/FlashInfer-merge gates + tiny Should Fixes); `#505`/`#508` queued on bot
+>     - **`#509 → #510 → #511`** (`04ad09fb → a0ca4e8e → 0a086b7c`): pushed R3 & pinged (SM120 GPU `80`/`30`/`47` PASS), queued on bot
+>   - `NVIDIA/hyperflare-inference` (**`3` active!**):
+>     - **`#1192`** (`0e7d7ec8` local on `b4f58df6`): rescoped to standalone `AsyncTransfer` `PinnedWakeWords` (`+348/-27` prod Rust, `0` warnings, `16/16` TLA+ models); running paired `AsyncTransfer` 3-GPU A/B before push
+>     - **`#1193`** (`a0dc7892` local on `b4f58df6`): `ParkMode::X86Wait` deferred, `0` code bugs, 5-trial 3-GPU A/B vs `b4f58df6` **`C=1 +8.9%`**, **`C=8 +0.7%` (`-15.3%` TTFT)**, **`cpu_sys -86.3%`**, **`-10.15°C`** (running clean isolated-cache steady-state 3-trial A/B before push)
+>     - **`#1197`** (`8dd2e053`, `mergeable: true / clean` on `b4f58df6`): R3 landed with `0` code-correctness bugs (`@lukealonso` contract sign-off + comparative `>276K` served A/B + hot-path zero-alloc polish remaining)
 > - **`1` `Review Stopped` (Maintainer Policy Gate):**
 >   - `hyperflare-inference#1196` (`lazy_graphs`): Halted by bot citing pre-DCP `#927` closure — kept open pending maintainer sign-off; `#1178` merge conflict resolved locally for isolated `DCP=3` TP=3 A/B comparison (`+2.36M` static KV)
 > - **`2` Closed (Superseded by Merged Upstream PRs):**
@@ -97,7 +96,7 @@ flowchart LR
 | PR | Autobot Status | Title | Role & Merge Notes |
 |---|---|---|---|
 | **[`#1058`](https://github.com/NVIDIA/hyperflare-inference/pull/1058)** | **`MERGED` (`63f15e32`)** | `feat(ignition,heliopause): add trial graph pools, aux cuBLAS seed opt-out, warmup-pool zeroing, and allocation-boundary disposable memset` | **MERGED into `main` (`2026-12-18T00:57:54Z`)!** Unblocks `#506/#507/#508`'s sole `flare-core` DCP export requirement. |
-| **[`#1085`](https://github.com/NVIDIA/hyperflare-inference/pull/1085)** | **`Ready To Merge`** *(needs rebase onto `#1118`)* | `fix(helios): prevent pipelined errored-request resurrection and forecast pollution` | Verified **`0B/0S`** on `79c503bb`; became `dirty` after `#1118` merged into `main` (`scheduler.rs` / `policy_tests.rs` / `check.py`) — rebasing onto `b4f58df6`. |
+| **[`#1085`](https://github.com/NVIDIA/hyperflare-inference/pull/1085)** | **`Ready To Merge`** (`d0daeb2b`, clean on `b4f58df6`) | `fix(helios): prevent pipelined errored-request resurrection and forecast pollution` | Rebased cleanly onto `b4f58df6` (`#1118`) with `0` semantic delta, `614/614` `scheduler::` PASS, `16/16` TLA+ models, `2/2` mutations detected, `mergeable: true / clean`. |
 | **[`#1086`](https://github.com/NVIDIA/hyperflare-inference/pull/1086)** | **`Ready To Merge`** | `refactor(helios,selene): avoid PrefixHistory clones on publish, speed up eager block hashing, and fast-path empty index lookups` | `0` Blockers / `0` Should fix (`mergeable: true`). |
 | **[`#1063`](https://github.com/NVIDIA/hyperflare-inference/pull/1063)** | **`Closed` (Superseded)** | `feat(ignition): support multi-collective capture and compact pool prime plan` | **Closed as superseded (not required by DCP or Wave 47.4):** both `#1058` (`63f15e32`) and `#1156` (`e0192f51`) are now **MERGED** on `main`, and multi-collective capture is covered by `#1039` (and `_CompositeCaptureCollective` in `hyperflare-recipes#506`/`#478`). |
 
@@ -160,8 +159,8 @@ flowchart LR
 | **[`#1194`](https://github.com/NVIDIA/hyperflare-inference/pull/1194)** | **`MERGED` (`427ac543`)** | Prep Fix | `fix(ignition): reconcile rotated per-rank declarations by decl_key` | **MERGED into `main` (`2026-12-18T00:58:24Z`)!** Unblocks `#511`'s `flare-core` dependency. |
 | **[`#1195`](https://github.com/NVIDIA/hyperflare-inference/pull/1195)** | **`Ready To Merge`** | Prep Fix | `fix(ignition): omit grammar readiness_interval when readiness timings are disabled` | **`0` Blockers / `0` Should fix** on `59d1817f` (rescoped pure 2-file descriptor-guard bugfix) |
 | **[`#1196`](https://github.com/NVIDIA/hyperflare-inference/pull/1196)** | `Review Stopped` (Maintainer Sign-Off) | Static KV Capacity | `feat(helios): add lazy_graphs deferred CUDA graph cache, VRAM reserve caps, and prewarm` | Halted by bot citing pre-DCP `#927` closure; kept open for maintainer sign-off (`#1178` conflict resolved locally for isolated `DCP=3` TP=3 A/B: `+2.36M` KV) |
-| **[`#1197`](https://github.com/NVIDIA/hyperflare-inference/pull/1197)** | Rebasing onto `#1118` | Long-Context Prefill | `feat(helios): support -split-ctx<N> long-context prefill graph variants` | Live 3-GPU A/B **`4/4` needle recall** at `22.6K` and **`381,344` tokens crossing `276,480`** (`62.7–63.2K tok/s`, `0%` non-split regression); rebasing cleanly onto `b4f58df6` (`#1118`) |
-| **[`#1203`](https://github.com/NVIDIA/hyperflare-inference/pull/1203)** | Re-reviewing (`0d739477`) | Tokenizer Perf | `perf(tokenizer): fast byte-level BPE encoder with ignore_merges and pre-tokenized fast path` | **Pushed + pinged `@flare-autobot`**: fixed Docker/release `Oniguruma.txt` packaging + bench labels; live 3-trial 3-GPU `/v1/messages/count_tokens` A/B **`6.91×` (64 KiB `C=1`)**, **`13.39×` (256 KiB `C=4`)**, **`17.01×` (1 MiB `C=4`, `20.3×` less CPU)**, `0` token diff |
+| **[`#1197`](https://github.com/NVIDIA/hyperflare-inference/pull/1197)** | Iterating R3 (`8dd2e053`, clean on `b4f58df6`) | Long-Context Prefill | `feat(helios): support -split-ctx<N> long-context prefill graph variants` | Rebased cleanly onto `b4f58df6` (`mergeable: true / clean`); R3 confirmed `0` code-correctness bugs — running comparative `>276K` served A/B vs non-split core & fixing hot-path alloc/Should Fixes (awaiting `@lukealonso` contract sign-off) |
+| **[`#1203`](https://github.com/NVIDIA/hyperflare-inference/pull/1203)** | **`Ready To Merge`** (`0d739477`) | Tokenizer Perf | `perf(tokenizer): fast byte-level BPE encoder with ignore_merges and pre-tokenized fast path` | **`0` Blockers / `0` Should fix** on `0d739477` (`mergeable: true / clean`); live 3-GPU `/v1/messages/count_tokens` A/B **`6.91×` (64 KiB `C=1`)**, **`13.39×` (256 KiB `C=4`)**, **`17.01×` (1 MiB `C=4`, `20.3×` less CPU)**, `0` token diff |
 | **[`#1204`](https://github.com/NVIDIA/hyperflare-inference/pull/1204)** | **`Closed` (Superseded)** | Scheduler / 2-Frame | `perf(helios): add guarded slot-disjoint 2-frame lifecycle and prefill pipelining` | **Closed as superseded by merged `#1118` (`b4f58df6`):** `#1118` already merged disjoint state-lifecycle chaining (`Init`/`Restore`/`Resume`/`Snapshot`), non-terminal `Prefill` overlap, wire v12, and TLA+ updates (`+1.1%` concurrent decode); zero PRs depend on `#1204`. |
 
 ---
