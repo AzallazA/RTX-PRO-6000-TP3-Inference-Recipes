@@ -1,6 +1,6 @@
 # Upstream PR Tracker — Architecture B DCP (`DCP=2/3/4`) + Wave 47.4 Stack
 
-> **Last updated:** 2026-12-18 (18:13 EST)  
+> **Last updated:** 2026-12-18 (18:22 EST)  
 > **Live Upstream PRs:** **`18` MERGED + `14` OPEN + `3` Closed (`#1063`, `#1192`, `#1204`)** across `local-inference-lab/flashinfer`, `local-inference-lab/hyperflare-recipes`, and `NVIDIA/hyperflare-inference`.  
 > **Live `flare-autobot` & Merge Board (`35` tracked PRs total):**
 > - **`18` MERGED into upstream `main`!!**
@@ -16,8 +16,8 @@
 > - **`8` Code-Clean Stack PRs (`0` Code-Correctness Bugs Across All 8!):**
 >   - `local-inference-lab/hyperflare-recipes` (**`7` PRs — ALL `7/7` verified `0` code-correctness bugs & ALL FlashInfer blockers now MERGED!**):
 >     - **`#505`** (`074bd984`, `MERGEABLE` on `main @ 6c758357`, lint & `depends` PASS, `pytest` running): R6/7 (`20:33Z`, `1B/0S`) verified `0` code/hot-path bugs & `0` Should-Fix; its sole prior blocker (`flashinfer#578–#581/#586`) is now **100% MERGED**!
->     - **`#506 → #507 → #508`** (`b91a10b9 → 9d32118f → 3c9536a0`): **`#506`** (`3B/0S`), **`#507`** (`3B/3S`, `0` bugs), **`#508`** (`2B/0S`) — rebased cleanly onto `#459` (`3a03cc77`) and currently rebasing onto freshly merged `#478` (`6c758357`).
->     - **`#509 → #510 → #511`** (`eb9aa18c → 8b260c1c → f1eb6f2a`): **`#509`** R10 (`2B/1S`), **`#510`** R10 (`1B/2S`), **`#511`** R11 (`1B/3S`, `0` code bugs; companion `flashinfer#583` & `flare-core#1194` now **BOTH MERGED**!) — currently rebasing onto `main @ 6c758357` (post-`#459`/`#478`).
+>     - **`#506 → #507 → #508`** (`3035ee67 → a6b8bf51 → b1e26842`, all **`MERGEABLE`** on `main @ a92d6791`): **`#506`** (`3B/0S`), **`#507`** (`3B/3S`, `0` bugs), **`#508`** (`2B/0S`) — cleanly rebased onto `#459`, `#478`, and `#487` (`546/546` CPU tests PASS incl. `#478` + `#487` suites).
+>     - **`#509 → #510 → #511`** (`a203828b → 0e5354c7 → b9ffe723`, all **`MERGEABLE`** on `main @ a92d6791`): **`#509`** R10 (`2B/1S`, folded `side_streams.py` Dynamo `SymInt`/`_Unavailable` fix + bound-mode `ConcurrentSharedExpert` fix + tests), **`#510`** R10 (`1B/2S`), **`#511`** R11 (`1B/3S`, `0` code bugs; companion `flashinfer#583` & `flare-core#1194` now **BOTH MERGED**!) — cleanly rebased onto `#458`/`#459`/`#478`/`#487` (`1,061/1,061` CPU tests PASS).
 >   - `NVIDIA/hyperflare-inference` (**`1` active PR — `0` code or doc bugs on `main`!**):
 >     - **`#1197`** (`ecba9e1e`, R8 `20:05Z`: **`1B/1S`**, `MERGEABLE/CLEAN`): Verified `0` code/doc bugs; only `@lukealonso` naming sign-off (`1B`) and `cargo kani` waiver (`S1`) remain.
 > - **`1` `triage:design-review` (Value Report: *"Worth it with changes — resolve Principle 2 / lazy-cache doc conflict first"*):**
@@ -84,9 +84,9 @@ flowchart LR
         HR501["#501 Ready To Merge"]
         HR502["#502 MERGED"]
         HR505["#505 Code-Clean (0 bugs, FI unblocked!)"]
-        HR506["#506 Code-Clean (rebasing onto #478)"]
-        HR507["#507 Code-Clean (rebasing onto #478)"]
-        HR508["#508 Code-Clean (rebasing onto #478)"]
+        HR506["#506 Code-Clean (MERGEABLE @ a92d6791)"]
+        HR507["#507 Code-Clean (MERGEABLE @ a92d6791)"]
+        HR508["#508 Code-Clean (MERGEABLE @ a92d6791)"]
     end
 
     O1058 --> HR506
@@ -136,9 +136,9 @@ flowchart LR
 | **[`#501`](https://github.com/local-inference-lab/hyperflare-recipes/pull/501)** | **`Ready To Merge`** (`fc84caa8`) | DCP Bridge | `feat(components): add optional DCP pass-through kwargs to PreparedCompressedMLA and PreparedMXFP4Indexer` | **`0` Blockers / `0` Should fix**, `MERGEABLE`, CI `lint` & `pytest` PASS; companion `flashinfer#586` is now **MERGED**! |
 | **[`#502`](https://github.com/local-inference-lab/hyperflare-recipes/pull/502)** | **`MERGED` (`fec37af2`)** | DCP Bridge | `feat(components): add fused owner top-k Triton kernel and PreparedOwnedRowAllGather` | **MERGED into `main` (`2026-12-18T22:46:30Z`)!** |
 | **[`#505`](https://github.com/local-inference-lab/hyperflare-recipes/pull/505)** | Code-Clean (`074bd984`, `MERGEABLE`, FI unblocked!) | DCP Activation (1/4) | `feat(deepseek41/dcp): add DCP KV gather/reconstruct ops, PreparedDCPTopK, planar SoA index recon, and DCPContext` | R6/7 (`20:33Z`, `1B/0S`) verified **`0` code/hot-path bugs & `0` Should-Fix**; rebased onto `main @ 3a03cc77` (dropping merged `#502`, still `MERGEABLE` on `6c758357`), CI lint & `depends` PASS; **all 5 companion `flashinfer` PRs (`#578–#581/#586`) are now MERGED!** |
-| **[`#506`](https://github.com/local-inference-lab/hyperflare-recipes/pull/506)** | Code-Clean R7 (`3B/0S`, rebasing onto `#478`) | DCP Activation (2/4) | `feat(deepseek41): add --dcp/--dcp-degree CLI, policy, contract, and bootstrap DCPContext lifecycle` | R7 (`20:19Z`) verified **`0` code bugs & `0` Should-Fix**; rebased onto `#459` (`b91a10b9`), now rebasing onto freshly merged `#478` (`6c758357`) |
-| **[`#507`](https://github.com/local-inference-lab/hyperflare-recipes/pull/507)** | Code-Clean R7 (`3B/3S`, `0` bugs, rebasing onto `#478`) | DCP Activation (3/4) | `feat(deepseek41/attention): wire grouped-superpage DCP decode, active-KV prefill recon, tiled >262K fallback, and follower reuse` | R7 (`20:27Z`) verified **`0` code-correctness bugs**; rebased onto `#459` + merged `#497` (`9d32118f`), now rebasing onto `#478` (`6c758357`) |
-| **[`#508`](https://github.com/local-inference-lab/hyperflare-recipes/pull/508)** | Code-Clean R7 (`2B/0S`, rebasing onto `#478`) | DCP Activation (4/4) | `feat(deepseek41/decoder,staged): wire end-to-end grouped-superpage DCP through PreparedDecoder and staged compilation` | R7 (`20:31Z`) verified **`0` code/runtime/hot-path bugs & `0` Should-Fix**; rebased onto `#459` (`3c9536a0`, `747/747` CPU tests PASS), now rebasing onto `#478` (`6c758357`); all 5 FlashInfer blockers merged! |
+| **[`#506`](https://github.com/local-inference-lab/hyperflare-recipes/pull/506)** | Code-Clean (`3035ee67`, **`MERGEABLE`**) | DCP Activation (2/4) | `feat(deepseek41): add --dcp/--dcp-degree CLI, policy, contract, and bootstrap DCPContext lifecycle` | R7 (`20:19Z`) verified **`0` code bugs & `0` Should-Fix**; cleanly rebased onto `main @ a92d6791` (preserving `#459`, `#478` `_CaptureCollectives`/`_clear_tuning_owners`, and `#487` docs); all 5 FlashInfer blockers merged! |
+| **[`#507`](https://github.com/local-inference-lab/hyperflare-recipes/pull/507)** | Code-Clean (`a6b8bf51`, **`MERGEABLE`**) | DCP Activation (3/4) | `feat(deepseek41/attention): wire grouped-superpage DCP decode, active-KV prefill recon, tiled >262K fallback, and follower reuse` | R7 (`20:27Z`) verified **`0` code-correctness bugs**; cleanly rebased onto `main @ a92d6791` (incl. merged `#497`, `#458`, `#459`, `#478`, `#487`) |
+| **[`#508`](https://github.com/local-inference-lab/hyperflare-recipes/pull/508)** | Code-Clean (`b1e26842`, **`MERGEABLE`**) | DCP Activation (4/4) | `feat(deepseek41/decoder,staged): wire end-to-end grouped-superpage DCP through PreparedDecoder and staged compilation` | R7 (`20:31Z`) verified **`0` code/runtime/hot-path bugs & `0` Should-Fix**; cleanly rebased onto `main @ a92d6791` (`546/546` CPU tests PASS incl. `#478` & `#487` suites); all 5 FlashInfer blockers merged! |
 
 ### `NVIDIA/hyperflare-inference` (`1` Test-Only DCP PR — **`MERGED`!**)
 | PR | Status | Category | Title | Notes |
@@ -162,9 +162,9 @@ flowchart LR
 |---|---|---|---|---|
 | **[`#499`](https://github.com/local-inference-lab/hyperflare-recipes/pull/499)** | **`MERGED` (`0c4b678a`)** | Bugfix | `fix(parallel_draft): guard empty draft allocation on active_steps > 0` | **MERGED into `main` (`2026-12-18T22:45:48Z`)!** |
 | **[`#500`](https://github.com/local-inference-lab/hyperflare-recipes/pull/500)** | **`MERGED` (`92822b02`)** | Bugfix | `fix(deepseek41): unconditionally wait_stream(main) on Engram P2P side streams` | **MERGED into `main` (`2026-12-18T22:46:07Z`)!** |
-| **[`#509`](https://github.com/local-inference-lab/hyperflare-recipes/pull/509)** | Code-Clean R10 (`2B/1S`, `0` code bugs; rebasing onto `#459/#478`) | Prefill Perf | `perf(deepseek41): add 18K prefill overlap ladder, strided compressor, and fused SwiGLU up+quant` | R10 (`20:59Z` on `eb9aa18c`) verified **`0` code bugs**; currently rebasing onto `main @ 6c758357` (post-`#459`/`#478`) + folding `side_streams.py` Dynamo `SymInt`/`_Unavailable` fix |
-| **[`#510`](https://github.com/local-inference-lab/hyperflare-recipes/pull/510)** | Code-Clean R10 (`1B/2S`, `0` code bugs; rebasing onto `#459/#478`) | Decode / VRAM | `perf(deepseek41): wire decode overlap, shared pool0 megakernel workspace, and safe VRAM reclaim` | R10 (`21:00Z` on `8b260c1c`) verified **`0` code bugs**; currently rebasing onto `main @ 6c758357` (post-`#459`/`#478`) |
-| **[`#511`](https://github.com/local-inference-lab/hyperflare-recipes/pull/511)** | Code-Clean R11 (`1B/3S`, `0` code bugs; rebasing onto `#459/#478`) | VRAM / TP3 | `perf(deepseek41): rotate unpadded (3,3,2) attention groups across TP=3 layers` | R11 (`21:08Z` on `f1eb6f2a`) verified **`0` code-correctness bugs**; both cross-repo companions (`flashinfer#583` & `flare-core#1194`) are now **MERGED**! Currently rebasing onto `main @ 6c758357` |
+| **[`#509`](https://github.com/local-inference-lab/hyperflare-recipes/pull/509)** | Code-Clean (`a203828b`, **`MERGEABLE`**) | Prefill Perf | `perf(deepseek41): add 18K prefill overlap ladder, strided compressor, and fused SwiGLU up+quant` | R10 (`20:59Z`) verified **`0` code bugs**; cleanly rebased onto `main @ a92d6791` (preserving `#458`, `#459`, `#478`, `#487`), folding `side_streams.py` Dynamo `SymInt`/`_Unavailable` fix + R10 S1 bound-mode `ConcurrentSharedExpert` fix + tests (`888/888` CPU PASS) |
+| **[`#510`](https://github.com/local-inference-lab/hyperflare-recipes/pull/510)** | Code-Clean (`0e5354c7`, **`MERGEABLE`**) | Decode / VRAM | `perf(deepseek41): wire decode overlap, shared pool0 megakernel workspace, and safe VRAM reclaim` | R10 (`21:00Z`) verified **`0` code bugs**; cleanly rebased onto `main @ a92d6791` (preserving `#459` RoCE mHC/Sinkhorn & `#478` `_CaptureCollectives`, `968/968` CPU PASS) |
+| **[`#511`](https://github.com/local-inference-lab/hyperflare-recipes/pull/511)** | Code-Clean (`b9ffe723`, **`MERGEABLE`**) | VRAM / TP3 | `perf(deepseek41): rotate unpadded (3,3,2) attention groups across TP=3 layers` | R11 (`21:08Z`) verified **`0` code-correctness bugs**; both cross-repo companions (`flashinfer#583` & `flare-core#1194`) are now **MERGED**! Cleanly rebased onto `main @ a92d6791` (`1,061/1,061` CPU PASS) |
 
 ### `NVIDIA/hyperflare-inference` (`8` PRs — `2` **MERGED**, `2` Open `Ready To Merge`, `1` Active, `1` `triage:design-review`, `2` Closed)
 | PR | Status | Category | Title | Live Fix / Verification Status |
