@@ -1,6 +1,6 @@
 # Upstream PR Tracker — Architecture B DCP (`DCP=2/3/4`) + Wave 47.4 Stack
 
-> **Last updated:** 2026-12-17 (22:41 EST)  
+> **Last updated:** 2026-12-17 (23:23 EST)  
 > **Live Upstream PRs:** **`2` MERGED + `30` OPEN (All Ready) + `3` Closed (`#1063`, `#1192`, `#1204`)** across `local-inference-lab/flashinfer`, `local-inference-lab/hyperflare-recipes`, and `NVIDIA/hyperflare-inference`.  
 > **Live `flare-autobot` Board (`35` tracked PRs total):**
 > - **`2` MERGED into upstream `NVIDIA/hyperflare-inference@main`!!**
@@ -13,7 +13,7 @@
 > - **`8` Active Re-Review (`@flare-autobot`):**
 >   - `local-inference-lab/hyperflare-recipes` (**`7` active!**):
 >     - **`#505 → #506 → #507 → #508`** (`804d557d → 03159138 → a271a353 → 440a00aa`): pushed R5 fixes (all R4 Should Fixes & Nits closed, dropped merged `Depends-On #1058`, **`105 / 110 / 123 / 129` DCP + `54` non-DCP SM120 1+2-GPU CUDA PASS**) & pinged `@flare-autobot`
->     - **`#509 → #510 → #511`** (`04ad09fb → a0ca4e8e → 0a086b7c`): pushed R3 & re-pinged (SM120 GPU `80`/`30`/`47` PASS), queued on bot
+>     - **`#509 → #510 → #511`** (`cade3c6e → a0066f2d → 57be6f0d`): pushed R5 fixes (`0` code bugs left across all 3 PRs — fixed `bootstrap.py` canonical-LCM/shared_extents, `collectives.py` `BaseException` cleanup, `staged.py` `enc_tail_sig`, `PreparedCompressor` `vg` hoist, `_unswizzle_smma_to_srows` CUDA test; **`84 / 25 / 39` SM120 GPU PASS**) & pinged `@flare-autobot`
 >   - `NVIDIA/hyperflare-inference` (**only `1` active PR left!**):
 >     - **`#1197`** (`c4808e50`, clean on `b4f58df6`, pushed & pinged): resolved all R4 code/perf/test findings (`RefreshStart` unmeasured variant discovery, base/packed cold-seed isolation, zero-alloc `add_prefill_candidate`) + 3-trial comparative deep-context 3-GPU A/B (**`432K` `-176 ms` `+2.5%`**, **`624K` `-226 ms` `+2.2%`**, 3/3 non-overlapping, `9/9` needles, `26` chunks / `479,232` tokens via `/metrics`); awaiting `@lukealonso` contract sign-off
 > - **`1` `Review Stopped` (Maintainer Policy Gate):**
@@ -146,9 +146,9 @@ flowchart LR
 |---|---|---|---|---|
 | **[`#499`](https://github.com/local-inference-lab/hyperflare-recipes/pull/499)** | **`Ready To Merge`** | Bugfix | `fix(parallel_draft): guard empty draft allocation on active_steps > 0` | `0` Blockers / `0` Should fix |
 | **[`#500`](https://github.com/local-inference-lab/hyperflare-recipes/pull/500)** | **`Ready To Merge`** | Bugfix | `fix(deepseek41): unconditionally wait_stream(main) on Engram P2P side streams` | **`0` Blockers / `0` Should fix** on `1164b71d` (`12/12` SM120 CUDA-graph capture/replay PASS `3.04s`) |
-| **[`#509`](https://github.com/local-inference-lab/hyperflare-recipes/pull/509)** | Re-reviewing (`04ad09fb`) | Prefill Perf | `perf(deepseek41): add 18K prefill overlap ladder, strided compressor, and fused SwiGLU up+quant` | **Pushed R3 + pinged `@flare-autobot`**: removed `int(...)` on `SymInt` `down_handle`/`down_streams[-1]`, deleted duplicate `PreparedMHC`, cleared `--row-shard-weights` in unified export, documented flag, **`80/80` SM120 GPU PASS (`13.77s`)** |
-| **[`#510`](https://github.com/local-inference-lab/hyperflare-recipes/pull/510)** | Re-reviewing (`a0ca4e8e`) | Decode / VRAM | `perf(deepseek41): wire decode overlap, shared pool0 megakernel workspace, and safe VRAM reclaim` | **Pushed R3 + pinged `@flare-autobot`**: rebased onto `#509` (`04ad09fb`), restored `**_dma_runtime_kwargs(...)` on both wrapper branches, guarded `inspect.signature`, **`30/30` SM120 GPU PASS (`4.90s`)** |
-| **[`#511`](https://github.com/local-inference-lab/hyperflare-recipes/pull/511)** | Re-reviewing (`0a086b7c`) | VRAM / TP3 | `perf(deepseek41): rotate unpadded (3,3,2) attention groups across TP=3 layers` | **Pushed R3 + pinged `@flare-autobot`**: aligned `lcm_shards=3` predicate, handled `op.precompacted_src` + `g.single` segments, fixed SM120 Triton 3.x `constexpr` reassignment in `weight_gather.py`, **`#1194` now merged on `main`**, **`47/47` SM120 GPU PASS (`5.72s`)** |
+| **[`#509`](https://github.com/local-inference-lab/hyperflare-recipes/pull/509)** | Re-reviewing (`cade3c6e`) | Prefill Perf | `perf(deepseek41): add 18K prefill overlap ladder, strided compressor, and fused SwiGLU up+quant` | **Pushed R5 + pinged `@flare-autobot`**: all 6 R4 audit claims dropped; added `enc_tail_sig` 4 flags, unified-offload `--row-shard-weights` doc, `_unswizzle_smma_to_srows` CUDA test, fail-fast loader-owned `weights["vg"]`, **`84/84` SM120 GPU PASS (`17.49s`)** |
+| **[`#510`](https://github.com/local-inference-lab/hyperflare-recipes/pull/510)** | Re-reviewing (`a0066f2d`) | Decode / VRAM | `perf(deepseek41): wire decode overlap, shared pool0 megakernel workspace, and safe VRAM reclaim` | **Pushed R5 + pinged `@flare-autobot`**: rebased onto `#509` (`cade3c6e`), hardened `collectives.py` direct `AllReduce` param check + `BaseException` pool cleanup (`0` code bugs), **`25/25` SM120 GPU PASS (`6.60s`)** |
+| **[`#511`](https://github.com/local-inference-lab/hyperflare-recipes/pull/511)** | Re-reviewing (`57be6f0d`) | VRAM / TP3 | `perf(deepseek41): rotate unpadded (3,3,2) attention groups across TP=3 layers` | **Pushed R5 + pinged `@flare-autobot`**: fixed `bootstrap.py` `PreparationConfig.__post_init__` + dynamic `current_lcm_shards()` reconciliation, `docs/TODO.txt` probe tracking, **`#1194` merged on `main`**, **`39/39` SM120 GPU PASS (`6.97s`, `flashinfer#583`)** |
 
 ### `NVIDIA/hyperflare-inference` (`8` PRs — `1` MERGED, `3` Open `Ready To Merge`, `1` Active, `1` `Review Stopped`, `2` Closed)
 | PR | Autobot Status | Category | Title | Live Fix / Verification Status |
