@@ -97,15 +97,15 @@ All four KV capacities booted from the exact same core (`gb202-tp2-202612252024`
 
 Evaluated across **`4,416` probes** (`--suite lil`) against the **TP=3 Stock MXFP4 Control reference** (cross-topology TP=2 vs. TP=3 comparison):
 
-| Suite / Domain | TP=3 Pure-F2 (All-VRAM) | TP=2 HyperTier Pure-F2 (`8M` KV) | Lossy TrellisMX `2.50 bpw` (Published) |
-|---|---:|---:|---:|
-| **`ood15` (960 pos, 4 domains)** | `KL 0.00923` (`Top-1 95.42%`, `Top-5 100.00%`) | **`KL 0.00957` (`Top-1 95.83%`, `Top-5 100.00%`)** | `KL 0.0332` (`3.5×` worse) |
-| `ood15` PPL (Ref `4.067`) | `4.034` | **`4.011`** | — |
-| `code_python` / `code_rust` | `0.00081` / `0.00715` | `0.00498` (`99.48%`) / `0.00644` (`97.27%`) | — |
-| `prose_docs` / `prose_paper` | `0.01256` / `0.01430` | `0.01197` (`93.75%`) / `0.01373` (`93.75%`) | — |
-| `zf_2k_s16` (`2,048` pos) | `KL 0.08281` (`Top-1 89.21%`) | **`KL 0.08492` (`Top-1 89.45%`, `Top-5 98.39%`)** | — |
-| `zf_8k_s64` (`1,024` pos) | `KL 0.17452` (`Top-1 81.84%`) | **`KL 0.16415` (`Top-1 81.84%`, `Top-5 94.24%`)** | — |
-| `2k_decode1_exact` / `8k_decode1_exact` | `0.10415` / `0.23262` | `0.12414` / `0.19890` | — |
+| Suite / Domain | TP=3 Stock Control *(Self-Noise)* | TP=3 Pure-F2 (All-VRAM) | TP=2 HyperTier Pure-F2 (`8M` KV) | Lossy TrellisMX `2.50 bpw` (Published) |
+|---|---:|---:|---:|---:|
+| **`ood15` (960 pos, 4 domains)** | `KL 0.00963` (`Top-1 95.73%`, `Top-5 100.00%`) | `KL 0.00923` (`Top-1 95.42%`, `Top-5 100.00%`) | **`KL 0.00957` (`Top-1 95.83%`, `Top-5 100.00%`)** | `KL 0.0332` (`3.5×` worse) |
+| `ood15` PPL (Ref `4.067`) | `4.035` | `4.034` | **`4.011`** | — |
+| `code_python` / `code_rust` | `0.00445` / `0.00704` | `0.00081` / `0.00715` | `0.00498` (`99.48%`) / `0.00644` (`97.27%`) | — |
+| `prose_docs` / `prose_paper` | `0.01204` / `0.01371` | `0.01256` / `0.01430` | `0.01197` (`93.75%`) / `0.01373` (`93.75%`) | — |
+| `zf_2k_s16` (`2,048` pos) | `KL 0.06884` (`Top-1 89.31%`, `Top-5 98.54%`) | `KL 0.08281` (`Top-1 89.21%`) | **`KL 0.08492` (`Top-1 89.45%`, `Top-5 98.39%`)** | — |
+| `zf_8k_s64` (`1,024` pos) | `KL 0.18001` (`Top-1 79.59%`, `Top-5 93.75%`) | `KL 0.17452` (`Top-1 81.84%`) | **`KL 0.16415` (`Top-1 81.84%`, `Top-5 94.24%`)** | — |
+| `2k_decode1_exact` / `8k_decode1_exact` | `0.10131` / `0.17850` | `0.10415` / `0.23262` | `0.12414` / `0.19890` | — |
 
 ### Multi-Turn Long-Context Coherence Soak (`seed = 42`, `XID_DELTA = 0`)
 

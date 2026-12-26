@@ -26,7 +26,7 @@ All patches apply cleanly (`git apply --check` verified) on top of pinned 2026-1
 | | `local-inference-lab/hyperflare-recipes` *(incremental)* | [patches/tp2-hypertier/hyperflare-recipes-hypertier.patch](patches/tp2-hypertier/hyperflare-recipes-hypertier.patch) |
 
 - **Documentation & Scripts:** [PAPER_PURE_F2.md](PAPER_PURE_F2.md), [PAPER_HYPERTIER_TP2.md](PAPER_HYPERTIER_TP2.md), [EXPORT_TP3.md](EXPORT_TP3.md), [EXPORT_TP2.md](EXPORT_TP2.md), [export_tp3.sh](export_tp3.sh), [serve_tp3.sh](serve_tp3.sh), [export_tp2.sh](export_tp2.sh), [serve_tp2.sh](serve_tp2.sh), [versions.txt](versions.txt)
-- **Sanitized Verification Logs:** [logs/tp3_post_expo_2pt_ab_summary.txt](logs/tp3_post_expo_2pt_ab_summary.txt), [logs/tp3_kld_lil_pure_f2.txt](logs/tp3_kld_lil_pure_f2.txt), [logs/tp2_kld_lil_hypertier_f2.log](logs/tp2_kld_lil_hypertier_f2.log), [logs/tetris_3way_summary.txt](logs/tetris_3way_summary.txt), [logs/tp2_coherence_estonia.log](logs/tp2_coherence_estonia.log), [logs/tp2_coherence_hotel.log](logs/tp2_coherence_hotel.log), [logs/tp2_coherence_lavd.log](logs/tp2_coherence_lavd.log), [logs/tp3_flare_inspect.txt](logs/tp3_flare_inspect.txt), [logs/tp2_flare_inspect.txt](logs/tp2_flare_inspect.txt)
+- **Sanitized Verification Logs:** [logs/tp3_post_expo_2pt_ab_summary.txt](logs/tp3_post_expo_2pt_ab_summary.txt), [logs/tp3_kld_lil_control_self.txt](logs/tp3_kld_lil_control_self.txt), [logs/tp3_kld_lil_pure_f2.txt](logs/tp3_kld_lil_pure_f2.txt), [logs/tp2_kld_lil_hypertier_f2.log](logs/tp2_kld_lil_hypertier_f2.log), [logs/tetris_3way_summary.txt](logs/tetris_3way_summary.txt), [logs/tp2_coherence_estonia.log](logs/tp2_coherence_estonia.log), [logs/tp2_coherence_hotel.log](logs/tp2_coherence_hotel.log), [logs/tp2_coherence_lavd.log](logs/tp2_coherence_lavd.log), [logs/tp3_flare_inspect.txt](logs/tp3_flare_inspect.txt), [logs/tp2_flare_inspect.txt](logs/tp2_flare_inspect.txt)
 
 ---
 
@@ -56,7 +56,7 @@ All measurements ran on the exact same host (Threadripper PRO 7965WX, `251 GiB` 
 | **600W Stock / OC `128K` Prefill** | `63.8K` / `72.9K` (`2.08s` / `1.82s`) | `57.1K` / **`65.1K`** (`2.32s` / `2.03s`) | `16.2K` / **`16.9K`** (`8.09s` / `7.75s`) |
 | **600W Stock `tetristest.py` (×3)** | `535.1` avg (`MAX 699.0`) | `501.9` avg (`MAX 663.7`, `-6.2%`) | **`251.1` avg (`MAX 377.9`)** *(warm S3-FIFO)* |
 | **600W OC `tetristest.py` (×3)** | `612.8` avg (`MAX 782.9`) | **`540.7` avg (`MAX 717.0`)** | `212.2` avg (`MAX 285.8`) *(cold boot)* |
-| **Logit Fidelity (`ood15` KLD)** | Reference | **`0.00923`** (`Top-5 100.0%`) | **`0.00957`** (`Top-5 100.0%`, `3.5×` < lossy TMX) |
+| **Logit Fidelity (`ood15` KLD)** | `0.00963` *(self-noise, Top-5 100%)* | **`0.00923`** (`Top-5 100.0%`) | **`0.00957`** (`Top-5 100.0%`, `3.5×` < lossy TMX) |
 | **Coherence Soak** | Reference | **`70 / 70` (`100%`)** | **`70 / 70` (`100%`)** |
 | **Active GPU Power (Stock → OC)** | `368W → 306W` (`-62W`) | `446W →` **`366W` (`-80W`, `-9°C`)** | `405W →` **`322W` (`-83W`, `-9°C`)** |
 

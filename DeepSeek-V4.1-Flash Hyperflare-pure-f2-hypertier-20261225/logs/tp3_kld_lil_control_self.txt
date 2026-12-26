@@ -1,0 +1,15 @@
+TP=3 Stock MXFP4 + CSF v2a Control Self-Noise Baseline (--suite lil, 4,416 probes)
+===================================================================================
+
+Suites:
+  ood15             : KL_tail=0.00963 | Top-1= 95.73% | Top-5=100.00% | Cov= 99.6% | PPL=4.035 (ref 4.067)
+  zf_2k_s16         : KL_tail=0.06884 | Top-1= 89.31% | Top-5= 98.54% | Cov= 98.1%
+  zf_8k_s64         : KL_tail=0.18001 | Top-1= 79.59% | Top-5= 93.75% | Cov= 95.1%
+  2k_decode1_exact  : KL_tail=0.10131 | Top-1= 85.55% | Top-5= 97.27% | Cov= 97.7%
+  8k_decode1_exact  : KL_tail=0.17850 | Top-1= 79.69% | Top-5= 95.31% | Cov= 95.7%
+
+OOD15 Domains:
+  code_python   : KL_tail=0.00445 | Top-1= 99.48% | Top-5=100.00% | Cov=100.0%
+  code_rust     : KL_tail=0.00704 | Top-1= 97.66% | Top-5=100.00% | Cov= 99.7%
+  prose_docs    : KL_tail=0.01204 | Top-1= 92.97% | Top-5=100.00% | Cov= 99.3%
+  prose_paper   : KL_tail=0.01371 | Top-1= 93.75% | Top-5=100.00% | Cov= 99.4%

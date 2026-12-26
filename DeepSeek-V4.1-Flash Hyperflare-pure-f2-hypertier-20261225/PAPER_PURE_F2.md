@@ -133,7 +133,7 @@ Both cores were exported cleanly from the exact same `DeepSeek-V4.1-Flash-1214` 
 | Suite | Configuration | Wave-6.2 Pure-F2 Result | Verification Notes |
 |---|---|---:|---|
 | **1-GPU Kernel & Sanitizer Gates** | Decode + prefill kernels + Helios CUDA tests | **`0-ULP` Bit-Exact** | `compute-sanitizer` `memcheck` & `racecheck`: **`0` errors**; Helios 1-GPU tests `2/2 PASS`; `XID_DELTA=0` |
-| **Logit Fidelity (`--suite lil`, 4,416 probes)** | vs. Stock MXFP4 + CSF v2a Control reference | **`ood15 KL = 0.00923`** | `Top-1 = 95.42%`, `Top-5 = 100.00%`, PPL `4.034` (ref `4.067`); Python `KL = 0.00081` (`100.0%` Top-1); `zf_2k` `0.08281`, `zf_8k` `0.17452` (BF16 reduction floor) |
+| **Logit Fidelity (`--suite lil`, 4,416 probes)** | vs. Stock MXFP4 + CSF v2a Control reference | **`ood15 KL = 0.00923`** *(Stock self: `0.00963`)* | `Top-1 = 95.42%` (Stock `95.73%`), `Top-5 = 100.00%` (Stock `100.00%`), PPL `4.034` (Stock `4.035`, ref `4.067`); `zf_2k` `0.08281` vs. Stock `0.06884`, `zf_8k` `0.17452` vs. Stock `0.18001` (at Stock BF16 reduction floor) |
 | **GPQA Diamond** | `198` graduate science Qs · `T=0` · `C=30` · `--reasoning-effort max` | **`94.44%` (`187/198`)** | Wilson 95% CI `90.3%–96.9%` · p99 `58.6K` tok · max `76.2K` tok · `0` truncations |
 | **MMLU-Pro (1,000 Stratified)** | `10`-choice reasoning · `T=0` · `C=30` · `--reasoning-effort max` | **`87.20%` (`872/1,000`)** | Wilson 95% CI `85.0%–89.1%` · max `83.5K` tok · `0` unparseable · `0` truncations |
 | **Aider Polyglot (225 Cases)** | `6` languages · `256K` cap · `--threads 12` · `--reasoning-effort max` | **`89.8%` pass@2 (`202/225`)** | `52.0%` pass@1 (`117/225`) · `0` ctx-exhausted · `0` timeouts · `10.73M` tok |
