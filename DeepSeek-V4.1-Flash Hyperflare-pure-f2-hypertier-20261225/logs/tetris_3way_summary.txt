@@ -1,0 +1,38 @@
+3-Way tetristest.py Summary (Post-EXPO DDR5-6000, 3 runs each)
+====================================================================
+
+TP=3 Control  | 600W Stock 0/0
+  Mean E2E: 535.08 tok/s | Median: 538.86 tok/s | Peak MAX: 698.96 tok/s
+    run 1: 38,331 tok, 70.8s, 541.43 tok/s E2E, MAX 684.56 tok/s
+    run 2: 44,518 tok, 84.8s, 524.94 tok/s E2E, MAX 698.96 tok/s
+    run 3: 45,988 tok, 85.3s, 538.86 tok/s E2E, MAX 694.71 tok/s
+
+TP=3 Pure-F2  | 600W Stock 0/0
+  Mean E2E: 501.89 tok/s | Median: 500.87 tok/s | Peak MAX: 663.68 tok/s
+    run 1: 45,955 tok, 90.9s, 505.38 tok/s E2E, MAX 661.52 tok/s
+    run 2: 46,975 tok, 93.8s, 500.87 tok/s E2E, MAX 663.68 tok/s
+    run 3: 37,101 tok, 74.3s, 499.43 tok/s E2E, MAX 644.65 tok/s
+
+TP=2 HyperTier| 600W Stock 0/0 (warm S3-FIFO)
+  Mean E2E: 251.11 tok/s | Median: 252.10 tok/s | Peak MAX: 377.86 tok/s
+    run 1: 44,737 tok, 181.3s, 246.73 tok/s E2E, MAX 377.86 tok/s
+    run 2: 45,238 tok, 177.7s, 254.51 tok/s E2E, MAX 366.03 tok/s
+    run 3: 34,511 tok, 136.9s, 252.10 tok/s E2E, MAX 351.34 tok/s
+
+TP=3 Control  | 600W OC (1200-2850, +900/+6000)
+  Mean E2E: 612.80 tok/s | Median: 610.40 tok/s | Peak MAX: 782.94 tok/s
+    run 1: 44,453 tok, 71.6s, 621.08 tok/s E2E, MAX 782.94 tok/s
+    run 2: 36,900 tok, 60.5s, 610.40 tok/s E2E, MAX 768.99 tok/s
+    run 3: 47,439 tok, 78.2s, 606.92 tok/s E2E, MAX 765.91 tok/s
+
+TP=3 Pure-F2  | 600W OC (1200-2850, +900/+6000)
+  Mean E2E: 540.69 tok/s | Median: 535.88 tok/s | Peak MAX: 717.00 tok/s
+    run 1: 50,821 tok, 94.8s, 535.88 tok/s E2E, MAX 715.64 tok/s
+    run 2: 40,471 tok, 75.7s, 534.55 tok/s E2E, MAX 687.16 tok/s
+    run 3: 40,923 tok, 74.2s, 551.63 tok/s E2E, MAX 717.00 tok/s
+
+TP=2 HyperTier| 600W OC (cold boot)
+  Mean E2E: 212.18 tok/s | Median: 214.29 tok/s | Peak MAX: 285.82 tok/s
+    run 1: 42,488 tok, 196.6s, 216.09 tok/s E2E, MAX 280.56 tok/s
+    run 2: 44,812 tok, 217.4s, 206.16 tok/s E2E, MAX 273.86 tok/s
+    run 3: 47,646 tok, 222.3s, 214.29 tok/s E2E, MAX 285.82 tok/s

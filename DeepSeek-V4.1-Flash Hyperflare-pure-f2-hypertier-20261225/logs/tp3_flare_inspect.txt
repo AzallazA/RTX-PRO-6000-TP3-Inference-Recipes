@@ -1,0 +1,65 @@
+
+  ███▄   ███╗  ███╗  ███▄   ▄███╗  ███╗  ███╗  █  █╗
+  █  █╗  █▄▄╝  █▄▄╝  █▄▄█╗  █▄▄▄╝  █▄▄╝  █▄▄╝  █▄█▀╝
+  █  █║  █▀▀   █▀▀   █▀▀▀╝    ▀█╗  █▀▀   █▀▀   █▀█▄
+  █▄▄█║  ███╗  ███╗  █║     ███▀╝  ███╗  ███╗  █  █╗
+  ╚═══╝  ╚══╝  ╚══╝  ╚╝     ╚══╝   ╚══╝  ╚══╝  ╚  ╚╝
+
+  █  █╗  █  █╗     ▄██╗     ███╗  █╗    ▄██▄   ▄███╗  █  █╗
+  █  █║  █▄▄█║      ██║     █▄▄╝  █║    █▀▀█╗  █▄▄▄╝  █▄▄█║
+  ▀▄▄▀╝  ▀▀▀█║      ██║     █▀▀   █║    █  █║    ▀█╗  █▀▀█║
+   ██╗      █║  ▄   ██║     █║    ███╗  █  █║  ███▀╝  █  █║
+   ╚═╝      ╚╝  ▀   ╚═╝     ╚╝    ╚══╝  ╚  ╚╝  ╚══╝   ╚  ╚╝
+
+╭─ Model ──────────────────────────────────────────────────────────────────────╮
+│   name                      DeepSeek-V4.1-Flash                              │
+│   publisher                 local-development (signatures verified)          │
+│   source                    local-development                                │
+│   signing key               b971b0cccd5254b6beb5972f6d7df98c087eda1d0be7c454 │
+│                             2d97cae18fe20d53 · development key               │
+│   license                   mit                                              │
+│   deployment                gb202-tp3                                        │
+│   hardware                  gb202                                            │
+│   architecture              sm_120                                           │
+│   context                   1,048,320 tokens                                 │
+│   prefill chunk             18,432 tokens                                    │
+│   concurrency               32 requests · 3 ranks                            │
+│   default output limit      remaining context                                │
+│   vocabulary                129,280                                          │
+│   cache histories           continuation state, paged latent                 │
+│   speculation               widths 1, 2, 3, 4, 5, 6                          │
+╰──────────────────────────────────────────────────────────────────────────────╯
+
+╭─ Sampling ───────────────────────────────────────────────────────────────────╮
+│   Parameter           Default  Request range                                 │
+│   temperature         1        fixed                                         │
+│   top p               1        fixed                                         │
+│   top k               -1       fixed                                         │
+│   min p               0        fixed                                         │
+│   repetition penalty  1        1 – 1.1                                       │
+│   presence penalty    0        fixed                                         │
+│   frequency penalty   0        fixed                                         │
+│   seed                0        request controlled                            │
+│   reproduction              ignition export DeepSeek-V4.1-Flash-1214 --gpus  │
+│                             0-2 --max-concurrency 32 --prefill-chunk-size    │
+│                             18432 --mtp-draft-tokens 5                       │
+│                             --speculative-token-capacity 128                 │
+│                             --speculative-graph-budget 64                    │
+│                             --image-concurrency 4 --expert-scale-compression │
+│                             csf --draft-head-quantization nvfp4              │
+│                             --markov-head-quantization fp8                   │
+│                             --mla-compute-mode bf16                          │
+│                             --vocabulary-parallel-sampling                   │
+│                             --row-shard-prefill --row-shard-attention        │
+│                             --packed-prefill --dcp --csf-v2a                 │
+│                             --moe-weight-compression f2 --autotune-effort    │
+│                             default                                          │
+╰──────────────────────────────────────────────────────────────────────────────╯
+
+╭─ Rank resources ─────────────────────────────────────────────────────────────╮
+│   Rank  Device     Mapped host  Peer views  Graphs                           │
+│   0     87.91 GiB  2.48 GiB     388.0 MiB   118                              │
+│   1     87.91 GiB  2.48 GiB     388.0 MiB   118                              │
+│   2     87.91 GiB  2.48 GiB     388.0 MiB   118                              │
+│   Fixed allocations; serving chooses cache backing at load time.             │
+╰──────────────────────────────────────────────────────────────────────────────╯

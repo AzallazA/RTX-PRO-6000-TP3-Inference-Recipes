@@ -1,0 +1,30 @@
+DeepSeek-V4.1-Flash Pure-F2 (TP=3) & HyperTier + Pure-F2 (TP=2) — 2026-12-25
+============================================================================
+
+Pinned Upstream Base Revisions
+------------------------------
+NVIDIA/hyperflare-inference        aca39b01  (2026-12-24 main)
+local-inference-lab/flashinfer     a6abb9fe5 (2026-12-24 main)
+local-inference-lab/hyperflare-recipes  99bb1183 (2026-12-24 main)
+
+Model Checkpoint
+----------------
+DeepSeek-V4.1-Flash-1214 (native MXFP4, 40 layers, 384 routed experts, DSpark MTP d=5, Vision ON)
+
+Patch Application Order
+-----------------------
+TP=3 Pure-F2 only:
+  1. Apply patches/tp3-pure-f2/*.patch onto the three pinned upstream base SHAs above.
+
+TP=2 HyperTier + Pure-F2:
+  1. Apply patches/tp3-pure-f2/*.patch onto the three pinned upstream base SHAs above.
+  2. Apply patches/tp2-hypertier/*.patch cleanly on top of (1).
+
+Patch SHA-256 Checksums
+-----------------------
+b27898191018629df01a3b7fcdd090aed0cf2c75fa36618295350d5f033cace0  patches/tp3-pure-f2/flashinfer-pure-f2.patch
+d5cc2e034d5ad6b213c79f5693a488dd40f9b4586484922b7ff060cbcfc45a54  patches/tp3-pure-f2/hyperflare-inference-pure-f2.patch
+66b7eab2353f3e37e06870b796c64a0f416a4ec2d2c14d5a80b66b78b7fb7a46  patches/tp3-pure-f2/hyperflare-recipes-pure-f2.patch
+95fde362ff6aa4dddc822947a116b67310428c992a21e872f5b27442693d4d22  patches/tp2-hypertier/flashinfer-hypertier.patch
+f4aa4768b8e8fc3fe783c845dfc3dd60833792cd86ac3d576e82f3c754cc5293  patches/tp2-hypertier/hyperflare-inference-hypertier.patch
+675804103eb6b789c9d8466372ec89c94756c2a8ae7d2d32b545c19d59039f55  patches/tp2-hypertier/hyperflare-recipes-hypertier.patch

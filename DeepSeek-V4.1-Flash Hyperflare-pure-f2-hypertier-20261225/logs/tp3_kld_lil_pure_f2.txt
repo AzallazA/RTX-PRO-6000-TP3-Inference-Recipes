@@ -1,0 +1,15 @@
+TP=3 Wave-6.2 Pure-F2 vs. Stock MXFP4 + CSF v2a Control (--suite lil, 4,416 probes)
+====================================================================================
+
+Suites:
+  ood15             : KL_tail=0.00923 | Top-1= 95.42% | Top-5=100.00% | Cov= 99.6% | PPL=4.034 (ref 4.067)
+  zf_2k_s16         : KL_tail=0.08281 | Top-1= 89.21% | Top-5= 98.05% | Cov= 97.9%
+  zf_8k_s64         : KL_tail=0.17452 | Top-1= 81.84% | Top-5= 94.63% | Cov= 95.2%
+  2k_decode1_exact  : KL_tail=0.10415 | Top-1= 88.67% | Top-5= 98.05% | Cov= 98.1%
+  8k_decode1_exact  : KL_tail=0.23262 | Top-1= 72.66% | Top-5= 96.09% | Cov= 95.3%
+
+OOD15 Domains:
+  code_python   : KL_tail=0.00081 | Top-1=100.00% | Top-5=100.00% | Cov=100.0%
+  code_rust     : KL_tail=0.00715 | Top-1= 96.48% | Top-5=100.00% | Cov= 99.7%
+  prose_docs    : KL_tail=0.01256 | Top-1= 93.36% | Top-5=100.00% | Cov= 99.3%
+  prose_paper   : KL_tail=0.01430 | Top-1= 92.97% | Top-5=100.00% | Cov= 99.5%

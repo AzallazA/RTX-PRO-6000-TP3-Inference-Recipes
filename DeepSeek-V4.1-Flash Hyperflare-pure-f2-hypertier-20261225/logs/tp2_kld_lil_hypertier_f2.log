@@ -1,0 +1,41 @@
+=== Zero-Floor KLD Eval: tp2_hypertier_f2_vs_arm_a (4416 probes, suite=lil, exact_top20=True, workers=8) vs Ref (DeepSeek-V4.1-Flash) ===
+  progress: 500/4416 (7.0 probes/s, 71.7s)
+  progress: 1000/4416 (7.6 probes/s, 132.3s)
+  progress: 1500/4416 (7.9 probes/s, 189.2s)
+  progress: 2000/4416 (8.4 probes/s, 237.0s)
+  progress: 2500/4416 (8.8 probes/s, 282.8s)
+  progress: 3000/4416 (9.0 probes/s, 332.7s)
+  progress: 3500/4416 (8.7 probes/s, 401.4s)
+  progress: 4000/4416 (8.4 probes/s, 477.9s)
+  progress: 4416/4416 (8.4 probes/s, 525.4s)
+
+  --- OOD15 Per-Domain Breakdown (ood15) ---
+    code_python    : KL_tail=0.00498 | KL_t20ex=0.00498 | KL_common=0.00498 | Top-1= 99.48% | Top-5=100.00% | Cov=100.0% (192 pos)
+    code_rust      : KL_tail=0.00644 | KL_t20ex=0.00654 | KL_common=0.00701 | Top-1= 97.27% | Top-5=100.00% | Cov= 99.8% (256 pos)
+    prose_docs     : KL_tail=0.01197 | KL_t20ex=0.01251 | KL_common=0.01316 | Top-1= 93.75% | Top-5=100.00% | Cov= 99.3% (256 pos)
+    prose_paper    : KL_tail=0.01373 | KL_t20ex=0.01431 | KL_common=0.01469 | Top-1= 93.75% | Top-5=100.00% | Cov= 99.5% (256 pos)
+
+  --- OOD15 Per-Document Appendix (LIL Layout) ---
+    Document                     Domain        Nat PPL Cand PPL   KL_tail  KL_t20ex    Top-1
+    paper_0                      prose_paper     11.71    11.00    0.0160    0.0171   90.62%
+    paper_1                      prose_paper      3.76     3.57    0.0074    0.0075   96.88%
+    paper_2                      prose_paper      9.30     9.06    0.0160    0.0167   93.75%
+    paper_3                      prose_paper      6.56     6.60    0.0155    0.0159   93.75%
+    doc_cli-design.md            prose_docs      14.24    13.95    0.0111    0.0118   92.19%
+    doc_model-preparation.md     prose_docs       3.97     4.06    0.0115    0.0120   92.19%
+    doc_core-design.md           prose_docs       9.56     9.20    0.0143    0.0148   96.88%
+    doc_prefix-cache-offload.md  prose_docs      12.29    12.21    0.0109    0.0114   93.75%
+    py_argparse.py               code_python      1.00     1.00    0.0021    0.0021  100.00%
+    py_difflib.py                code_python      1.03     1.01    0.0083    0.0083   98.44%
+    py_request.py                code_python      1.00     1.01    0.0045    0.0045  100.00%
+    rs_phase_tests.rs            code_rust        3.67     3.61    0.0076    0.0077   98.44%
+    rs_policy_tests.rs           code_rust        2.23     2.27    0.0046    0.0046   98.44%
+    rs_mod.rs                    code_rust        4.26     4.22    0.0079    0.0080   93.75%
+    rs_cache.rs                  code_rust        2.15     2.14    0.0057    0.0058   98.44%
+
+  --- Suite Summary (Zero-Floor Native vs Native = 0.00000 / 100.00%) ---
+    ood15           : KL_tail=0.00957 | KL_t20ex=0.00989 | KL_common=0.01029 | Top-1= 95.83% | Top-5=100.00% | Cov= 99.6% (960 pos) | PPL=4.011 (Nat 4.067)
+    zf_2k_s16       : KL_tail=0.08492 | KL_t20ex=0.10315 | KL_common=0.09426 | Top-1= 89.45% | Top-5= 98.39% | Cov= 98.0% (2048 pos)
+    zf_8k_s64       : KL_tail=0.16415 | KL_t20ex=0.23056 | KL_common=0.19879 | Top-1= 81.84% | Top-5= 94.24% | Cov= 95.2% (1024 pos)
+    2k_decode1_exact: KL_tail=0.12414 | KL_t20ex=0.14515 | KL_common=0.13411 | Top-1= 85.16% | Top-5= 96.88% | Cov= 97.9% (256 pos)
+    8k_decode1_exact: KL_tail=0.19890 | KL_t20ex=0.25696 | KL_common=0.22545 | Top-1= 81.25% | Top-5= 93.75% | Cov= 94.9% (128 pos)

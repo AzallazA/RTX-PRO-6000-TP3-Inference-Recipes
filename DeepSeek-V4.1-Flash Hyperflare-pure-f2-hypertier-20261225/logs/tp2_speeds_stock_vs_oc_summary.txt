@@ -1,0 +1,24 @@
+TP=2 HyperTier + Pure-F2 (8M KV) — Post-EXPO 600W Stock 0/0 vs. 600W OC Summary
+================================================================================
+
+[600W Stock 0/0]
+  C= 1:  194.5 tok/s |  92.5 v/s | 2.10 acc | burst= 184.6
+  C= 4:  412.0 tok/s |  45.6 v/s | 2.42 acc | burst= 451.1
+  C= 8:  550.7 tok/s |  30.5 v/s | 2.42 acc | burst= 601.6
+  C=16:  730.5 tok/s |  20.8 v/s | 2.36 acc | burst= 833.7
+  Coding Peak: med=210.7 mean=210.0 max=224.8 cjk=0
+  Prefill   8K: client=  9592 server=  9673 ttft=0.85s
+  Prefill  32K: client= 14972 server= 15039 ttft=2.19s
+  Prefill  64K: client= 15938 server= 15986 ttft=4.11s
+  Prefill 128K: client= 16205 server= 16244 ttft=8.09s
+
+[600W OC (1200-2850, +900/+6000)]
+  C= 1:  208.8 tok/s |  86.3 v/s | 2.42 acc | burst= 202.9
+  C= 4:  412.3 tok/s |  46.1 v/s | 2.41 acc | burst= 476.6
+  C= 8:  554.3 tok/s |  29.8 v/s | 2.47 acc | burst= 773.2
+  C=16:  709.2 tok/s |  20.0 v/s | 2.39 acc | burst= 901.2
+  Coding Peak: med=208.7 mean=209.9 max=216.7 cjk=0
+  Prefill   8K: client=  9718 server=  9793 ttft=0.84s
+  Prefill  32K: client= 15460 server= 15531 ttft=2.12s
+  Prefill  64K: client= 16448 server= 16501 ttft=3.98s
+  Prefill 128K: client= 16902 server= 16944 ttft=7.75s

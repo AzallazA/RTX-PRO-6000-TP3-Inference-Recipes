@@ -1,0 +1,384 @@
+diff --git a/helios/src/cuda.rs b/helios/src/cuda.rs
+index 1333f340..74737859 100644
+--- a/helios/src/cuda.rs
++++ b/helios/src/cuda.rs
+@@ -1018,6 +1018,40 @@ impl Stream {
+         Ok(())
+     }
+ 
++    /// Issue stream-ordered device-to-host copies via individual `cuMemcpyDtoHAsync_v2`
++    /// calls instead of `cuMemcpyBatchAsync_v2`.
++    ///
++    /// On CUDA 13 / R615 Linux drivers, batched D2H copies from fixed-address `cuMemMap`
++    /// VMM ranges into pinned host memory under concurrent copy-engine traffic can allow
++    /// a following stream event to report complete before the host bytes become visible.
++    /// Per-entry typed D2H avoids that visibility hazard while remaining fast for the
++    /// small completion and telemetry readbacks issued per frame.
++    ///
++    /// # Safety
++    /// - Every destination must be a pinned host address and every source must be a valid
++    ///   device address in this stream's context for `size` bytes.
++    /// - All host destination ranges must remain inaccessible to host reads or writes, and
++    ///   all host and device ranges must remain live, until this stream completes every
++    ///   enqueued transfer.
++    /// - Entries are submitted sequentially; if an error is returned after one or more
++    ///   earlier entries were enqueued, those earlier transfers may still be pending on
++    ///   this stream, so all previously enqueued host and device ranges must still remain
++    ///   live (and host destinations unaccessed) until the stream reaches completion.
++    pub(crate) unsafe fn download_batch(
++        &self,
++        destinations: &[u64],
++        sources: &[u64],
++        sizes: &[usize],
++    ) -> Result<()> {
++        check_batch(destinations, sources, sizes)?;
++        for ((&dst, &src), &size) in destinations.iter().zip(sources.iter()).zip(sizes.iter()) {
++            self.driver.check("cuMemcpyDtoHAsync_v2", unsafe {
++                (self.driver.download)(dst as Handle, src, size, self.handle as Handle)
++            })?;
++        }
++        Ok(())
++    }
++
+     pub(crate) fn launch(&self, graph: usize) -> Result<()> {
+         self.driver.check("cuGraphLaunch", unsafe {
+             (self.driver.graph_launch)(graph as Handle, self.handle as Handle)
+diff --git a/helios/src/execution/transport.rs b/helios/src/execution/transport.rs
+index 1ba0987e..fdb4e35f 100644
+--- a/helios/src/execution/transport.rs
++++ b/helios/src/execution/transport.rs
+@@ -1080,11 +1080,11 @@ impl Readback {
+     }
+ }
+ 
+-/// Stack-allocated batcher coalescing linear per-frame DtoH telemetry readbacks
++/// Stack-allocated batcher collecting linear per-frame DtoH telemetry readbacks
+ /// (`completion_records`, `prompt_logprobs`, `proposal_confidence`,
+-/// `completion_speculative_survival`, `readiness_timestamps`) into one
+-/// `cuMemcpyBatchAsync_v2` call with automatic `BATCH_BYTES` chunking and zero
+-/// heap allocation.
++/// `completion_speculative_survival`, `readiness_timestamps`) with automatic
++/// `BATCH_BYTES` chunking and zero heap allocation before issuing stream-ordered
++/// `cuMemcpyDtoHAsync_v2` transfers via `Stream::download_batch`.
+ struct ReadbackCopyBatch {
+     destinations: [u64; 8],
+     sources: [u64; 8],
+@@ -2976,7 +2976,7 @@ fn enqueue_frame_readback(
+         let mut downloads = ReadbackCopyBatch::new();
+         let mut submit_downloads = |dst: &[u64], src: &[u64], sizes: &[usize]| -> Result<()> {
+             submitted_copy = true;
+-            copy.copy_batch(dst, src, sizes)
++            copy.download_batch(dst, src, sizes)
+         };
+         downloads.push_readback(
+             &frame.output,
+@@ -3823,6 +3823,20 @@ mod confidence_tests {
+                 }
+                 let produced = model.event().unwrap();
+                 let transferred = copy.event().unwrap();
++                struct ReplayStreamDrainGuard<'a> {
++                    copy: &'a Stream,
++                    model: &'a Stream,
++                }
++                impl Drop for ReplayStreamDrainGuard<'_> {
++                    fn drop(&mut self) {
++                        let _ = self.copy.synchronize();
++                        let _ = self.model.synchronize();
++                    }
++                }
++                let _replay_drain = ReplayStreamDrainGuard {
++                    copy: &copy,
++                    model: &model,
++                };
+                 for generation in 1..=16 {
+                     let values: Vec<u8> = (0..BYTES / 4)
+                         .flat_map(|i| ((generation * 100 + i) as f32).to_ne_bytes())
+@@ -3837,7 +3851,7 @@ mod confidence_tests {
+                     unsafe {
+                         let mut downloads = ReadbackCopyBatch::new();
+                         let mut submit_downloads = |dst: &[u64], src: &[u64], sizes: &[usize]| {
+-                            copy.copy_batch(dst, src, sizes)
++                            copy.download_batch(dst, src, sizes)
+                         };
+                         downloads
+                             .push_readback(&confidence, address, BYTES, &mut submit_downloads)
+@@ -3878,6 +3892,279 @@ mod confidence_tests {
+         }
+     }
+ 
++    #[test]
++    #[ignore = "requires a CUDA device selected through CUDA_VISIBLE_DEVICES"]
++    fn vmm_pipelined_download_batch_survives_concurrent_copy_traffic() {
++        const FRAME_BYTES: usize = 5632;
++        const SURV_BYTES: usize = 640;
++        const READY_BYTES: usize = 48;
++        const BG_BYTES: usize = 2 << 20;
++        const STEPS: u64 = 4096;
++
++        let driver = Driver::load().unwrap();
++        struct VmmTestContextGuard<'a> {
++            driver: &'a crate::runtime_core::driver::Driver,
++            context: *mut std::ffi::c_void,
++            bg_dev: u64,
++            vmm_va: u64,
++            vmm_size: usize,
++            vmm_handle: u64,
++            mapped: bool,
++        }
++        impl Drop for VmmTestContextGuard<'_> {
++            fn drop(&mut self) {
++                unsafe {
++                    if self.bg_dev != 0 {
++                        let _ = (self.driver.free)(self.bg_dev);
++                    }
++                    if self.mapped && self.vmm_va != 0 {
++                        let _ = (self.driver.unmap)(self.vmm_va, self.vmm_size);
++                    }
++                    if self.vmm_handle != 0 {
++                        let _ = (self.driver.physical_release)(self.vmm_handle);
++                    }
++                    if self.vmm_va != 0 {
++                        let _ = (self.driver.release_address)(self.vmm_va, self.vmm_size);
++                    }
++                    if !self.context.is_null() {
++                        let _ = (self.driver.context_destroy)(self.context);
++                    }
++                }
++            }
++        }
++        let mut _ctx_guard = VmmTestContextGuard {
++            driver: &driver,
++            context: std::ptr::null_mut(),
++            bg_dev: 0,
++            vmm_va: 0,
++            vmm_size: 0,
++            vmm_handle: 0,
++            mapped: false,
++        };
++        let mut device = 0;
++        unsafe {
++            driver.check("cuInit", (driver.init)(0)).unwrap();
++            driver
++                .check("cuDeviceGet", (driver.device)(&mut device, 0))
++                .unwrap();
++            driver
++                .check(
++                    "cuCtxCreate_v2",
++                    (driver.context_create)(&mut _ctx_guard.context, 0, device),
++                )
++                .unwrap();
++            let mut props = crate::runtime_core::driver::AllocationProperties {
++                kind: 1,
++                handles: 0,
++                location: crate::runtime_core::driver::Location { kind: 1, device },
++                windows: std::ptr::null_mut(),
++                flags: [0; 8],
++            };
++            let mut granularity = 0usize;
++            driver
++                .check(
++                    "cuMemGetAllocationGranularity",
++                    (driver.granularity)(&mut granularity, &props, 0),
++                )
++                .unwrap();
++            _ctx_guard.vmm_size = granularity.max(2 << 20);
++            driver
++                .check(
++                    "cuMemAddressReserve",
++                    (driver.reserve)(&mut _ctx_guard.vmm_va, _ctx_guard.vmm_size, granularity, 0, 0),
++                )
++                .unwrap();
++            driver
++                .check(
++                    "cuMemCreate",
++                    (driver.physical_create)(&mut _ctx_guard.vmm_handle, _ctx_guard.vmm_size, &mut props, 0),
++                )
++                .unwrap();
++            driver
++                .check(
++                    "cuMemMap",
++                    (driver.map)(_ctx_guard.vmm_va, _ctx_guard.vmm_size, 0, _ctx_guard.vmm_handle, 0),
++                )
++                .unwrap();
++            _ctx_guard.mapped = true;
++            let access = crate::runtime_core::driver::Access {
++                location: crate::runtime_core::driver::Location { kind: 1, device },
++                flags: 3,
++            };
++            driver
++                .check(
++                    "cuMemSetAccess",
++                    (driver.access)(_ctx_guard.vmm_va, _ctx_guard.vmm_size, &access, 1),
++                )
++                .unwrap();
++            driver
++                .check("cuMemAlloc_v2", (driver.allocate)(&mut _ctx_guard.bg_dev, BG_BYTES))
++                .unwrap();
++        }
++        let context = _ctx_guard.context;
++        let bg_dev = _ctx_guard.bg_dev;
++        let vmm_va = _ctx_guard.vmm_va;
++        {
++            let model = Stream::open(context as usize, 0).unwrap();
++            let copy = Stream::open(context as usize, 0).unwrap();
++            let bg = Stream::open(context as usize, 0).unwrap();
++
++            let rec_base = vmm_va as usize;
++            let surv_base = rec_base + 2 * FRAME_BYTES + 256;
++            let ready_base = surv_base + 2 * SURV_BYTES + 256;
++
++            let mut bg_host = bg.host_buffer(BG_BYTES).unwrap();
++            bg_host.bytes_mut().fill(0x3c);
++
++            let mut h_in = [
++                model.host_buffer(FRAME_BYTES + SURV_BYTES + READY_BYTES).unwrap(),
++                model.host_buffer(FRAME_BYTES + SURV_BYTES + READY_BYTES).unwrap(),
++            ];
++            let h_rec = [
++                Readback::DeviceCopy(model.host_buffer(FRAME_BYTES).unwrap()),
++                Readback::DeviceCopy(model.host_buffer(FRAME_BYTES).unwrap()),
++            ];
++            let h_surv = [
++                Readback::DeviceCopy(model.host_buffer(SURV_BYTES).unwrap()),
++                Readback::DeviceCopy(model.host_buffer(SURV_BYTES).unwrap()),
++            ];
++            let h_ready = [
++                Readback::DeviceCopy(model.host_buffer(READY_BYTES).unwrap()),
++                Readback::DeviceCopy(model.host_buffer(READY_BYTES).unwrap()),
++            ];
++            let produced = [model.event().unwrap(), model.event().unwrap()];
++            let transferred = [copy.event().unwrap(), copy.event().unwrap()];
++
++            // Declared after all host buffers so Drop drains all three streams before
++            // pinned buffers or VMM allocations are released, even on panic/unwind.
++            struct StreamDrainGuard<'a> {
++                bg: &'a Stream,
++                copy: &'a Stream,
++                model: &'a Stream,
++            }
++            impl Drop for StreamDrainGuard<'_> {
++                fn drop(&mut self) {
++                    let _ = self.bg.synchronize();
++                    let _ = self.copy.synchronize();
++                    let _ = self.model.synchronize();
++                }
++            }
++            let _drain_guard = StreamDrainGuard {
++                bg: &bg,
++                copy: &copy,
++                model: &model,
++            };
++
++            let expected_word = |seq: u64, frame: usize, region: u64, word_idx: usize| -> u64 {
++                (seq << 24) ^ ((frame as u64) << 20) ^ (region << 16) ^ (word_idx as u64) ^ 0xA55A_0000_0000_0000
++            };
++
++            let mut pending = [None::<u64>; 2];
++            let mut next_submit = 1u64;
++            let mut next_poll = 1u64;
++            while next_poll <= STEPS {
++                while next_submit <= STEPS && (next_submit - next_poll) < 2 {
++                    let f = (next_submit as usize) % 2;
++                    if pending[f].is_some() {
++                        break;
++                    }
++                    if next_submit % 4 == 0 {
++                        unsafe {
++                            bg.upload(bg_dev as usize, &bg_host, 0, BG_BYTES).unwrap();
++                        }
++                    }
++                    let in_bytes = h_in[f].bytes_mut();
++                    let (rec_in, rest_in) = in_bytes.split_at_mut(FRAME_BYTES);
++                    let (surv_in, ready_in) = rest_in.split_at_mut(SURV_BYTES);
++                    for (idx, chunk) in rec_in.chunks_exact_mut(8).enumerate() {
++                        chunk.copy_from_slice(&expected_word(next_submit, f, 0, idx).to_le_bytes());
++                    }
++                    for (idx, chunk) in surv_in.chunks_exact_mut(8).enumerate() {
++                        chunk.copy_from_slice(&expected_word(next_submit, f, 1, idx).to_le_bytes());
++                    }
++                    for (idx, chunk) in ready_in[..READY_BYTES].chunks_exact_mut(8).enumerate() {
++                        chunk.copy_from_slice(&expected_word(next_submit, f, 2, idx).to_le_bytes());
++                    }
++                    let rec_addr = rec_base + f * FRAME_BYTES;
++                    let surv_addr = surv_base + f * SURV_BYTES;
++                    let ready_addr = ready_base + f * READY_BYTES;
++                    let in_addr = h_in[f].address() as u64;
++                    unsafe {
++                        model
++                            .copy_batch(
++                                &[rec_addr as u64, surv_addr as u64, ready_addr as u64],
++                                &[
++                                    in_addr,
++                                    in_addr + FRAME_BYTES as u64,
++                                    in_addr + (FRAME_BYTES + SURV_BYTES) as u64,
++                                ],
++                                &[FRAME_BYTES, SURV_BYTES, READY_BYTES],
++                            )
++                            .unwrap();
++                    }
++                    model.record(&produced[f]).unwrap();
++                    copy.wait(&produced[f]).unwrap();
++                    unsafe {
++                        let mut downloads = ReadbackCopyBatch::new();
++                        let mut submit_downloads = |dst: &[u64], src: &[u64], sizes: &[usize]| {
++                            copy.download_batch(dst, src, sizes)
++                        };
++                        downloads
++                            .push_readback(&h_rec[f], rec_addr, FRAME_BYTES, &mut submit_downloads)
++                            .unwrap();
++                        downloads
++                            .push_readback(&h_surv[f], surv_addr, SURV_BYTES, &mut submit_downloads)
++                            .unwrap();
++                        downloads
++                            .push_readback(
++                                &h_ready[f],
++                                ready_addr,
++                                READY_BYTES,
++                                &mut submit_downloads,
++                            )
++                            .unwrap();
++                        downloads.flush(&mut submit_downloads).unwrap();
++                    }
++                    copy.record(&transferred[f]).unwrap();
++                    pending[f] = Some(next_submit);
++                    next_submit += 1;
++                }
++                let pf = (next_poll as usize) % 2;
++                if !transferred[pf].completed().unwrap() {
++                    std::thread::yield_now();
++                    continue;
++                }
++                let expected = pending[pf].take().unwrap();
++                for (idx, word) in unsafe { h_rec[pf].bytes() }.chunks_exact(8).enumerate() {
++                    assert_eq!(
++                        u64::from_le_bytes(word.try_into().unwrap()),
++                        expected_word(expected, pf, 0, idx),
++                        "h_rec mismatch at seq={expected} frame={pf} word={idx}"
++                    );
++                }
++                for (idx, word) in unsafe { h_surv[pf].bytes() }.chunks_exact(8).enumerate() {
++                    assert_eq!(
++                        u64::from_le_bytes(word.try_into().unwrap()),
++                        expected_word(expected, pf, 1, idx),
++                        "h_surv mismatch at seq={expected} frame={pf} word={idx}"
++                    );
++                }
++                for (idx, word) in unsafe { h_ready[pf].bytes() }.chunks_exact(8).enumerate() {
++                    assert_eq!(
++                        u64::from_le_bytes(word.try_into().unwrap()),
++                        expected_word(expected, pf, 2, idx),
++                        "h_ready mismatch at seq={expected} frame={pf} word={idx}"
++                    );
++                }
++                next_poll += 1;
++            }
++            bg.synchronize().unwrap();
++            copy.synchronize().unwrap();
++            model.synchronize().unwrap();
++        }
++        drop(_ctx_guard);
++    }
++
+     #[test]
+     fn duration_estimate_adapts_faster_downward_than_upward() {
+         assert_eq!(update_duration_estimate(0, 0), 0);

@@ -1,0 +1,75 @@
+╭──────────────────────────── NVIDIA P2P Override ─────────────────────────────╮
+│ Effective: yes                                                               │
+│ Configured file: yes (/etc/modprobe.d/nvidia-p2p-override.conf)              │
+│ Runtime: ForceP2P=0x11; RMForceP2PType=1; RMPcieP2PType=2;                   │
+│ GrdmaPciTopoCheckOverride=1; EnableResizableBar=1; DmaRemapPeerMmio=1        │
+╰──────────────────────────────────────────────────────────────────────────────╯
+╭─────────────────────────────── Configuration ────────────────────────────────╮
+│ Hotel Lights Reasoning Test                                                  │
+│ Model: Qwen3.5 @ 127.0.0.1:15017                                             │
+│ Prompt: profile:hotel-lights                                                 │
+│ Concurrency: 16                                                              │
+│ Measured runs: 30 | Max tokens: omitted (no client cap)                      │
+│ Scoring: EXACT / FAIL asserted final number (strict; reasoning never scored) │
+│ Sampling: seed 42 + run index | Watchdog: stall 600s, wall-clock off         │
+╰──────────────────────────────────────────────────────────────────────────────╯
+
+╭────────────────────────────── Completion Stats ──────────────────────────────╮
+│ Hotel Lights Reasoning Test                                                  │
+│ A compact reasoning profile with a known numeric answer. It checks whether   │
+│ the model handles repeated toggles plus the cat reset rule and returns 48.   │
+│ Built-in profile run at fixed concurrency C=16.                              │
+╰──────────────────────────────────────────────────────────────────────────────╯
+Profile                                                
+╭────────────────┬────────────────────────────────────╮
+│ field          │ value                              │
+├────────────────┼────────────────────────────────────┤
+│ profile        │ hotel-lights                       │
+│ prompt         │ profile:hotel-lights               │
+│ prompt chars   │ 385                                │
+│ requested runs │ 30                                 │
+│ concurrency    │ 16                                 │
+│ max tokens     │ omitted (server/model default)     │
+│ scoring        │ numeric_exact                      │
+│ expected       │ 48                                 │
+│ prompt sha256  │ cbe4d382ab459448                   │
+│ prefill scout  │ 122 prompt tok / 0.44s = 280 tok/s │
+╰────────────────┴────────────────────────────────────╯
+Concurrency Results                                                             
+╭───┬────────┬────────────┬──────┬─────────┬──────────┬──────────┬─────────┬───╮
+│ … │ done/… │      score │ sta… │ output… │ output … │ aggrega… │ avg re… │ … │
+├───┼────────┼────────────┼──────┼─────────┼──────────┼──────────┼─────────┼───┤
+│ … │  30/30 │ EXACT 30 … │ ★★★… │   7,360 │    8,578 │     36.0 │   207.0 │ … │
+╰───┴────────┴────────────┴──────┴─────────┴──────────┴──────────┴─────────┴───╯
+Selected C=16                                     
+╭────────────────────────────┬───────────────────╮
+│ metric                     │             value │
+├────────────────────────────┼───────────────────┤
+│ completed                  │             30/30 │
+│ score                      │ EXACT 30 / FAIL 0 │
+│ stars                      │     ★★★★★★★★★★ 👍 │
+│ pass rate                  │    100.0% (30/30) │
+│ hit max_tokens             │                 0 │
+│ completion tokens avg      │             7,430 │
+│ completion tokens p50      │             7,360 │
+│ completion tokens p90      │             8,578 │
+│ completion tokens p99      │            10,660 │
+│ elapsed avg                │            207.0s │
+│ TTFT avg                   │             0.20s │
+│ aggregate gen tok/s        │              36.0 │
+│ mean per-request gen tok/s │              36.6 │
+╰────────────────────────────┴───────────────────╯
+Interpretation: EXACT means the number the visible answer asserts matches the 
+expected value. The scorer reads an explicit 'Final answer:' line, a line that 
+is just the number, or a number anchored at the end of the last line ('= 48', 
+'answer is 48'); 'Not 48', hedged statements and lines with several unanchored 
+numbers are unparseable (FAIL). Private reasoning is never scored. 
+TRUNC/STALL/TIMEOUT (glyph ⊘) mark runs that never produced a visible answer 
+because of max_tokens, a token stall or the wall-clock limit; they count as 
+not-correct but are runtime artifacts, so the report also shows the pass rate 
+over finished runs. The 10-slot quality bar is a rounded distribution: ★=EXACT, 
+✕=FAIL, ⊘=incomplete.
+
+Results saved to 
+<LOCAL_PATH>
+tp2_hypertier_f2.json
