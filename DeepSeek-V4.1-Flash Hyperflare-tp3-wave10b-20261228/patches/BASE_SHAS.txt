@@ -1,0 +1,43 @@
+DeepSeek-V4.1-Flash-1214 — Wave 10B (v0.8.0) TP=3 / DCP=3 Patch Manifest
+========================================================================
+
+Pinned Upstream Base Commits
+----------------------------
+local-inference-lab/hyperflare-recipes
+  Upstream remote : https://github.com/local-inference-lab/hyperflare-recipes.git
+  Base commit     : 02f3c60f5ad0c2100998118465c1cd153e12b087 (merge-base with upstream/main)
+  Patch file      : patches/hyperflare-recipes-wave10b.patch
+  Diff summary    :  42 files changed, 23588 insertions(+), 981 deletions(-)
+  SHA-256         : c6898d4e094638784cd7cd1d7bc6fff2af1931902d8d0000b9af5707526ea549
+
+local-inference-lab/flashinfer
+  Upstream remote : https://github.com/local-inference-lab/flashinfer.git
+  Base commit     : 5c91d2427532c145ba40ab4b87d115b28ee61785 (merge-base with upstream/main)
+  Patch file      : patches/flashinfer-wave10b.patch
+  Diff summary    :  120 files changed, 130380 insertions(+), 10931 deletions(-)
+  SHA-256         : 7297bf19a829bce6f9dc28e95ec350e576387d90089b775f2269792b1c360aff
+
+NVIDIA/hyperflare-inference (v0.8.0 Runtime Patch)
+  Upstream remote : https://github.com/NVIDIA/hyperflare-inference.git
+  Base commit     : 73a95ac8c240535f869a648079dcdf17b6620189 (tag v0.8.0)
+  Patch file      : patches/hyperflare-inference-v080-wave10b.patch
+  Diff summary    :  93 files changed, 30506 insertions(+), 1412 deletions(-)
+  SHA-256         : fa612461e83cdf0a3d05c86cb61f721fa6e6c8bf52f5cac830485c81b734ed1b
+  Notes           : Rebases the Wave 10A/10B runtime stack (R2-8 VMM
+                    capture-scratch lending + snapshot-eviction prefill guard,
+                    CCD L3-domain pinning, X86Wait park mode, Codec224,
+                    shared-prefix coalescing, split-ctx graph variants) onto
+                    upstream v0.8.0 (#1481, #1482, #1486, #1525). Verified via
+                    git apply --check, 428 CPU Rust tests (0 failed), release
+                    build, flare inspect, and live-silicon 600W OC MTP-7 smoke
+                    on both existing Wave 10B cores (Non-F2: 9,196,800 KV /
+                    437.4 tok/s C=1; Pure-F2: 25,405,824 KV / 415.7 tok/s C=1;
+                    32K needle PASS; XID_DELTA=0). Full C=1/16/32 benchmark
+                    tables in BENCHMARKS.md were measured on the pre-rebase
+                    R2-8 runtime above 749991baf525ea5a08083639d207b3332f242519.
+
+Verification
+------------
+All three patches in this directory passed `git apply --check` against clean
+checkouts of their respective base commits above and were scanned for local host
+paths.
