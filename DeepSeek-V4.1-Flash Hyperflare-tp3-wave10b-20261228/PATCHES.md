@@ -42,10 +42,10 @@ Rebasing the 12 Wave 10A/10B runtime commits onto upstream `NVIDIA/hyperflare-in
   - `cargo check` across `helios`, `flare-cli`, `eos`: **PASS (`0` errors)**.
   - CPU Rust unit suites (`scratch_lending_tests` `14/14`, `scheduler::cache_memory::tests` `45/45`, `frontend::tests` `27/27`, plus `342/342` additional `helios` suites): **`428 passed, 0 failed`**.
   - `flare inspect` signature and layout validation on both existing Wave 10B cores (`gb202-tp3-202612280519` Non-F2 and `gb202-tp3-202612280620` Pure-F2): **PASS (zero re-export needed)**.
-  - **Live-Silicon `v0.8.0` (`600W OC`, `MTP-7`) Smoke on Both Existing Cores (`FAILURES=0`, `XID_DELTA=0`):**
-    - **Non-F2 (`gb202-tp3-202612280519`):** `81.3 s` boot, `92.57 GiB/GPU` loaded, **`9,196,800` static KV** (`23,950` pages incl. `+6,998` R2-8 lent, `513` snapshots), short + `32K` exact needle (`AMBER-9182`, `0.57 s`) PASS, `LDB 32K C=1` **`437.4 tok/s`** (`146.0 v/s`, `3.00` acc).
-    - **Pure-F2 (`gb202-tp3-202612280620`):** `78.8 s` boot, `88.10 GiB/GPU` loaded, **`25,405,824` static KV** (`66,161` pages incl. `+6,997` R2-8 lent, `1,791` snapshots), short + `32K` exact needle (`AMBER-9182`, `0.53 s`) PASS, `LDB 32K C=1` **`415.7 tok/s`** (`133.7 v/s`, `3.11` acc).
-  - Full `C=1/16/32` benchmark tables in [BENCHMARKS.md](BENCHMARKS.md) were measured on the pre-rebase `R2-8` binary (`749991ba`).
+  - **Live-Silicon `v0.8.0` (`600W OC`, `MTP-7` & `MTP-5`) Full Qualification on Both Existing Cores (`FAILURES=0`, `XID_DELTA=0`):**
+    - **Non-F2 (`gb202-tp3-202612280519`):** `81.3 s` boot, `92.57 GiB/GPU` loaded, **`9,196,800` static KV** (`23,950` pages incl. `+6,998` R2-8 lent, `513` snapshots), short + `32K` exact needle (`AMBER-9182`, `0.57 s`) PASS, full `30s / 2048`-tok `lil-bench` (`0–128K × C=1,8,16,32`, up to `2,521.6 tok/s`, `162.4 / 75.7 / 56.7 / 44.8 v/s`) and `30s / 8192`-tok LDB default (`32K/128K`, up to `2,526.0 tok/s`) PASS.
+    - **Pure-F2 (`gb202-tp3-202612280620`):** `78.8 s` boot, `88.10 GiB/GPU` loaded, **`25,405,824` static KV** (`66,161` pages incl. `+6,997` R2-8 lent, `1,791` snapshots), short + `32K` exact needle (`AMBER-9182`, `0.53 s`) PASS, full `30s / 2048`-tok `lil-bench` (`0–128K × C=1,8,16,32`, up to `2,239.1 tok/s`, `152.2 / 69.9 / 53.3 / 39.8 v/s`) and `30s / 8192`-tok LDB default (`32K/128K`, up to `2,252.3 tok/s`) PASS.
+  - Matched-to-prior `20s / 256`-tok tables (Section 2B), prefill, Tetris, KLD, and Estonia in [BENCHMARKS.md](BENCHMARKS.md) were measured on the pre-rebase `R2-8` binary (`749991ba`).
 
 ---
 

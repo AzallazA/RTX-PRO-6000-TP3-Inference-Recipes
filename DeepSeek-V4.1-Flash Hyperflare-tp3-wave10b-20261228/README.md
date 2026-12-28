@@ -36,15 +36,29 @@ A single unified codebase exports two zero-offload, all-VRAM cores — **Native 
 
 ## Headline Numbers (`600W OC`, `3× RTX PRO 6000 Blackwell`)
 
-Full cross-release tables, burst/latency metrics, KLD splits, and raw logs live in **[BENCHMARKS.md](BENCHMARKS.md)**.
+Full cross-release tables (`20s / 256`-tok matched-to-prior, `30s / 2048`-tok `lil-bench` baseline, `30s / 8192`-tok LDB default baseline), latency metrics, KLD splits, and raw logs live in **[BENCHMARKS.md](BENCHMARKS.md)**.
+
+### A. LDB Baseline (`30s` Sustained on Rebased `v0.8.0` `flare`, `MTP-7`)
+
+| Metric (`600W OC`, `v0.8.0` `flare`, `MTP-7`) | Non-F2 (`9.20M` KV, `513` snaps) | Pure-F2 (`25.41M` KV, `1,791` snaps) | Pure-F2 vs. Non-F2 |
+|---|---:|---:|---:|
+| **`lil-bench` (`30s / 2048` tok) `0K` (`C=1 / 8 / 16 / 32`)** | `365.7 / 1,269.2 / 1,826.4 / 2,511.6` | `334.1 / 1,189.1 / 1,714.4 / 2,239.1` | `-6.1%` to `-10.8%` |
+| **`lil-bench` (`30s / 2048` tok) `32K` (`C=1 / 8 / 16 / 32`)** | `359.8 / 1,285.4 / 1,829.8 / 2,507.1` | `337.6 / 1,196.7 / 1,691.8 / 2,223.1` | `-6.2%` to `-11.3%` |
+| **`lil-bench` (`30s / 2048` tok) `64K` (`C=1 / 8 / 16 / 32`)** | `365.0 / 1,278.0 / 1,830.3 / 2,521.6` | `340.3 / 1,190.8 / 1,691.3 / 2,206.1` | `-6.8%` to `-12.5%` |
+| **`lil-bench` (`30s / 2048` tok) `128K` (`C=1 / 8 / 16 / 32`)** | **`372.3 / 1,288.2 / 1,831.9 / 2,490.8`** | **`344.0 / 1,196.5 / 1,706.2 / 2,203.4`** | `-6.9%` to `-11.5%` |
+| **LDB Default (`30s / 8192` tok) `32K` (`C=1 / 8 / 16 / 32`)** | `372.2 / 1,267.2 / 1,803.3 / 2,493.5` | `344.4 / 1,191.9 / 1,695.4 / 2,252.3` | `-5.9%` to `-9.7%` |
+| **LDB Default (`30s / 8192` tok) `128K` (`C=1 / 8 / 16 / 32`)** | **`377.2 / 1,267.1 / 1,804.7 / 2,526.0`** | **`342.0 / 1,197.2 / 1,660.6 / 2,247.3`** | `-5.5%` to `-11.0%` |
+| **Hardware Step Rate (`32K` `v/s`, `C=1 / 8 / 16 / 32`)** | **`161.6 / 74.1 / 56.4 / 44.2 v/s`** | **`152.1 / 68.1 / 51.3 / 39.5 v/s`** | `-5.9%` to `-10.6%` |
+
+### B. Matched-to-Prior (`20s / 256` tok, Apples-to-Apples with Dec 25 & Wave 9.1), Prefill & Fidelity
 
 | Metric (`600W OC`, `0` tuning env vars) | Non-F2 (`MTP-5` / **`MTP-7`**) | Pure-F2 (`MTP-5` / **`MTP-7`**) | Pure-F2 vs. Non-F2 |
 |---|---:|---:|---:|
-| **Loaded VRAM / KV Budget (per GPU)** | `92.60 / 1.87 GiB` | `88.12 / 6.35 GiB` | `-4.48 GiB/GPU` |
-| **Static All-VRAM KV Tokens (Snapshots)** | **`9,087,360` (`9.09M`, `506` snaps)** | **`25,340,544` (`25.34M`, `1,783` snaps)** | **`2.79×` Static KV** |
-| **32K Sustained `C=1` (`tok/s`)** | **`433.5`** / `428.8` | `402.9` / `399.9` | `-7.1%` / `-6.7%` |
-| **32K Sustained `C=16` (`tok/s`)** | **`1,955.0`** / `1,940.9` | `1,816.2` / **`1,872.3`** | `-7.1%` / `-3.5%` |
-| **32K Sustained `C=32` (`tok/s`)** | **`2,630.1`** / `2,619.1` | `2,346.6` / `2,309.7` | `-10.8%` / `-11.8%` |
+| **Loaded VRAM / KV Budget (per GPU)** | `92.57 / 1.90 GiB` (`v0.8.0`) | `88.10 / 6.38 GiB` (`v0.8.0`) | `-4.47 GiB/GPU` |
+| **Static All-VRAM KV (`v0.8.0` `R2-8`)** | **`9,196,800` (`9.20M`, `513` snaps)** | **`25,405,824` (`25.41M`, `1,791` snaps)** | **`2.76×` Static KV** |
+| **32K Sustained `C=1` (`20s / 256` tok)** | **`433.5`** / `428.8` (`437.4` `v0.8.0`) | `402.9` / `399.9` (`415.7` `v0.8.0`) | `-7.1%` / `-6.7%` |
+| **32K Sustained `C=16` (`20s / 256` tok)** | **`1,955.0`** / `1,940.9` | `1,816.2` / **`1,872.3`** | `-7.1%` / `-3.5%` |
+| **32K Sustained `C=32` (`20s / 256` tok)** | **`2,630.1`** / `2,619.1` | `2,346.6` / `2,309.7` | `-10.8%` / `-11.8%` |
 | **32K Burst `C=32` (`64/64` reqs, `tok/s`)** | `1,352.1` / `1,666.3` | **`2,321.9` / `2,318.2`** | **`+39%` to `+72%`** |
 | **Tetris Codegen (`MTP-7`, E2E / Peak)** | **`611.23` / `913.54 tok/s`** | **`576.82` / `819.66 tok/s`** | `-5.6%` E2E |
 | **Cold Prefill `128K / 256K` (Client `tok/s`)** | **`74.1K / 73.6K`** (`Srv 74.6K / 74.0K`) | **`66.1K / 65.6K`** (`512K: 63.6K`) | `-10.8%` |
@@ -52,7 +66,7 @@ Full cross-release tables, burst/latency metrics, KLD splits, and raw logs live 
 | **Estonia `134K` (`20@C=16`, `seed=42`)** | **`20/20` (`100%`)** | **`20/20` (`100%`)** | `0` errors · `0` Xids |
 | **Decode Power Avg / Max Temp (per GPU)** | **`293–299 W` / `61–63°C`** | `370–375 W` / `68–71°C` | `+~75 W` |
 
-*Full benchmark tables in [BENCHMARKS.md](BENCHMARKS.md) ran on the pre-rebase `R2-8` `flare` binary (`749991ba`). Live-silicon `600W OC` (`MTP-7`) smoke on the rebased `v0.8.0` (`73a95ac8`) binary passed on both existing Wave 10B cores with `0` errors / `0` Xids — yielding **`9,196,800` static KV (`513` snaps) & `437.4 tok/s` (`146.0 v/s`, `3.00` acc)** on Non-F2 and **`25,405,824` static KV (`1,791` snaps) & `415.7 tok/s` (`133.7 v/s`, `3.11` acc)** on Pure-F2 (see [PATCHES.md](PATCHES.md)).*
+*Note on `20s / 256`-tok vs. `30s / 2048–8192`-tok: `256`-tok runs match prior Dec 25 / Wave 9.1 release settings and show higher raw `tok/s` due to higher opening-paragraph MTP acceptance (`~2.55–3.00`), whereas `30s` (`2048` `lil-bench` and `8192` LDB default) eliminates short-request restart churn (`+10–20%` higher hardware `verif/s`) and reflects steady-state long-generation acceptance (`~2.15–2.35`). See **[BENCHMARKS.md](BENCHMARKS.md)**.*
 
 ### Choosing a Variant
 - **Pick Native MXFP4 (`Non-F2`, `9.09M` KV)** for peak single-user speed (`433.5 tok/s` `C=1`, `913.5 tok/s` Tetris peak), lowest power/thermals (`~295 W`, `61–63°C`), and fastest cold prefill (`74.6K tok/s` at `128K`).

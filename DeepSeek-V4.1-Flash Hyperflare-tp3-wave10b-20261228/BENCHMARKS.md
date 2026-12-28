@@ -50,7 +50,39 @@ All Wave 9.1, Wave 10A, and Wave 10B measurements below ran on the same host (`3
 
 ---
 
-## 2. Wave 10B Head-to-Head (`Non-F2` vs. `Pure-F2`, `MTP-5` & `MTP-7`)
+## 2A. Standard `30s` Decode Baselines on Rebased `v0.8.0` `flare` (`600W OC`)
+
+Measured directly on the **`v0.8.0` (`73a95ac8`) `flare` binary** across both Wave 10B cores (`Non-F2` `9,196,800` KV / `513` snaps; `Pure-F2` `25,405,824` KV / `1,791` snaps; `0` errors, `XID_DELTA=0`). We report both **`lil-bench`-matched (`--duration 30 --max-tokens 2048`)** and **raw `llm_decode_bench.py` default (`--duration 30 --max-tokens 8192`)** alongside the `20s / 256`-tok tables in Section 1–2B (which match the Dec 25 / Wave 9.1 release settings).
+
+> **Why `20s / 256`-tok vs. `30s / 2048–8192`-tok differ:** At `max_tokens=256`, requests finish every `0.6–3s`, creating frequent request-restart TTFT bubbles (lowering hardware `verif/s` by `10–20%`) while sampling higher opening-paragraph MTP acceptance (`~2.55–3.00`, inflating raw `tok/s`). At `30s` with `2048` (`lil-bench`) or `8192` (LDB default), decode lanes stay continuously packed (**`161.6 / 74.9 / 56.7 / 44.8 v/s`** Non-F2; **`152.2 / 69.9 / 53.3 / 39.8 v/s`** Pure-F2) and natural long-generation MTP acceptance settles to **`~2.15–2.35`**, staying flat from `0` to `128K` context.
+
+### 1. `lil-bench`-Matched Baseline (`--duration 30 --max-tokens 2048`, `v0.8.0` `MTP-7`)
+
+| Variant & Context (`600W OC`) | `C=1` (`tok/s` · `v/s` · `acc`) | `C=8` (`tok/s` · `v/s` · `acc`) | `C=16` (`tok/s` · `v/s` · `acc`) | `C=32` (`tok/s` · `v/s` · `acc`) |
+|---|---:|---:|---:|---:|
+| **Non-F2 `0K`** | `365.7` (`162.4v` · `2.25`) | `1,269.2` (`73.4v` · `2.24`) | `1,826.4` (`54.5v` · `2.22`) | `2,511.6` (`44.5v` · `2.18`) |
+| **Non-F2 `32K`** | `359.8` (`161.1v` · `2.23`) | `1,285.4` (`74.1v` · `2.23`) | `1,829.8` (`56.4v` · `2.20`) | `2,507.1` (`44.2v` · `2.17`) |
+| **Non-F2 `64K`** | `365.0` (`161.0v` · `2.27`) | `1,278.0` (`75.7v` · `2.21`) | `1,830.3` (`55.3v` · `2.19`) | **`2,521.6`** (`44.8v` · `2.15`) |
+| **Non-F2 `128K`** | **`372.3`** (`159.5v` · `2.33`) | **`1,288.2`** (`74.9v` · `2.23`) | **`1,831.9`** (`56.7v` · `2.17`) | `2,490.8` (`44.3v` · `2.14`) |
+| **Pure-F2 `0K`** | `334.1` (`152.2v` · `2.19`) | `1,189.1` (`69.2v` · `2.22`) | **`1,714.4`** (`53.3v` · `2.19`) | **`2,239.1`** (`39.8v` · `2.16`) |
+| **Pure-F2 `32K`** | `337.6` (`152.1v` · `2.22`) | **`1,196.7`** (`68.1v` · `2.27`) | `1,691.8` (`51.3v` · `2.20`) | `2,223.1` (`39.5v` · `2.17`) |
+| **Pure-F2 `64K`** | `340.3` (`148.2v` · `2.30`) | `1,190.8` (`69.9v` · `2.21`) | `1,691.3` (`51.7v` · `2.20`) | `2,206.1` (`39.4v` · `2.16`) |
+| **Pure-F2 `128K`** | **`344.0`** (`146.6v` · `2.35`) | `1,196.5` (`68.9v` · `2.23`) | `1,706.2` (`51.9v` · `2.19`) | `2,203.4` (`39.3v` · `2.14`) |
+
+### 2. Raw `llm_decode_bench.py` Default Baseline (`--duration 30 --max-tokens 8192`, `v0.8.0`)
+
+| Variant, Depth & Context (`600W OC`) | `C=1` (`tok/s` · `v/s` · `acc`) | `C=8` (`tok/s` · `v/s` · `acc`) | `C=16` (`tok/s` · `v/s` · `acc`) | `C=32` (`tok/s` · `v/s` · `acc`) |
+|---|---:|---:|---:|---:|
+| **Non-F2 `MTP-7` `32K`** | `372.2` (`161.6v` · `2.30`) | `1,267.2` (`71.3v` · `2.33`) | `1,803.3` (`52.9v` · `2.28`) | `2,493.5` (`43.6v` · `2.18`) |
+| **Non-F2 `MTP-7` `128K`** | `377.2` (`160.4v` · `2.35`) | `1,267.1` (`71.8v` · `2.33`) | `1,804.7` (`55.1v` · `2.25`) | **`2,526.0`** (`44.2v` · `2.18`) |
+| **Non-F2 `MTP-5` `32K`** | **`392.4`** (`160.3v` · `2.45`) | — | **`1,830.0`** (`54.0v` · `2.29`) | `2,492.7` (`43.5v` · `2.18`) |
+| **Pure-F2 `MTP-7` `32K`** | **`344.4`** (`147.3v` · `2.34`) | `1,191.9` (`65.7v` · `2.34`) | `1,695.4` (`49.4v` · `2.36`) | **`2,252.3`** (`39.5v` · `2.17`) |
+| **Pure-F2 `MTP-7` `128K`** | `342.0` (`148.6v` · `2.30`) | **`1,197.2`** (`67.1v` · `2.33`) | `1,660.6` (`55.0v` · `2.26`) | `2,247.3` (`39.4v` · `2.16`) |
+| **Pure-F2 `MTP-5` `32K`** | `337.4` (`149.8v` · `2.25`) | — | **`1,706.7`** (`51.5v` · `2.26`) | `2,248.2` (`39.4v` · `2.16`) |
+
+---
+
+## 2B. Wave 10B Head-to-Head — Matched-to-Prior (`20s / 256` tok, Apples-to-Apples with Dec 25 & Wave 9.1)
 
 | Metric (`600W OC`) | Non-F2 `MTP-5` | **Non-F2 `MTP-7`** | Pure-F2 `MTP-5` | **Pure-F2 `MTP-7`** |
 |---|---:|---:|---:|---:|
@@ -126,8 +158,8 @@ Measured immediately after `32K` LDB at `600W OC` (`C=1`, `MTP-7` boot). **Clien
 
 ## 5. Qualification Scope and Unrun Checks
 
-- **Qualified:** `600W OC` `LDB 32K` (`C=1, 16, 32`, sustained + burst) on both `MTP-5` and `MTP-7` for both Non-F2 and Pure-F2; cold prefill `1K–256K` (Non-F2) and `1K–512K` (Pure-F2) immediately after `32K` LDB; `tetristest.py` (`MTP-7`); `4,416`-probe `--suite lil` KLD (`MTP-7`); `Estonia 134K` `20@C=16` (`MTP-7`); post-export manifest hygiene; live-silicon `v0.8.0` (`73a95ac8`) boot, `32K` needle, and `32K C=1` `MTP-7` smoke on both cores (`Non-F2: 9.20M KV, 437.4 tok/s`; `Pure-F2: 25.41M KV, 415.7 tok/s`); `XID_DELTA=0` / `FAILURES=0`.
-- **Not run in this Wave 10B pass:** `600W Default` (`0/0` clock) serve benchmarks, `512K` cold prefill on Non-F2, `1M`-token decode benchmarks, vision accuracy re-runs (vision encoder path unchanged from Wave 47.4 / Pure-F2 qualification), and full `C=16`/`C=32` matrix re-run on the `v0.8.0`-rebased binary (smoke-verified at `C=1` + `32K` needle on both cores; full matrix measured on pre-rebase `R2-8` binary above `749991ba`).
+- **Qualified:** `600W OC` `LDB` on the **rebased `v0.8.0` (`73a95ac8`) binary** for both Non-F2 and Pure-F2 across **`lil-bench` (`30s / 2048` tok, `0/32K/64K/128K × C=1,8,16,32`)** and **LDB default (`30s / 8192` tok, `32K/128K × C=1,8,16,32` `MTP-7` + `32K` `MTP-5`)**; `600W OC` matched-to-prior `LDB 32K` (`20s / 256` tok, `C=1, 16, 32`, sustained + burst) on both `MTP-5` and `MTP-7`; cold prefill `1K–256K` (Non-F2) and `1K–512K` (Pure-F2) immediately after `32K` LDB; `tetristest.py` (`MTP-7`); `4,416`-probe `--suite lil` KLD (`MTP-7`); `Estonia 134K` `20@C=16` (`MTP-7`); post-export manifest hygiene; `XID_DELTA=0` / `FAILURES=0`.
+- **Not run in this Wave 10B pass:** `600W Default` (`0/0` clock) serve benchmarks, `512K` cold prefill on Non-F2, `1M`-token decode benchmarks, and vision accuracy re-runs (vision encoder path unchanged from Wave 47.4 / Pure-F2 qualification).
 - **Known trade-off on Non-F2 `C=32` Burst:** Because Non-F2 operates with `506` shared snapshots and `6,940` scratch-lent KV pages (`9.09M` total KV), finite `64`-request `C=32` bursts incur extra admission/eviction overhead (`1,352.1–1,666.3 tok/s`, `64/64` complete, `0` errors) compared to sustained `C=32` (`2,619.1–2,630.1 tok/s`). Workloads requiring high-concurrency long-context bursts or `> 9M` KV should select **Pure-F2 (`25.34M` KV, `1,783` snapshots, `2,318.2–2,321.9 tok/s` `C=32` burst)**.
 
 ---
@@ -137,7 +169,23 @@ Measured immediately after `32K` LDB at `600W OC` (`C=1`, `MTP-7` boot). **Clien
 Run against a healthy local endpoint (`http://127.0.0.1:15015`):
 
 ```bash
-# 1. Sustained 32K Decode (C=1, 16, 32) + Burst/E2E
+# 1A. Standard 30s Baseline — lil-bench Matched (30s, 2048 max tokens, 0..128K x C=1,8,16,32)
+python -u llm_decode_bench.py \
+  --host 127.0.0.1 --port 15015 \
+  --contexts 0,32768,65536,131072 --concurrency 1,8,16,32 \
+  --max-tokens 2048 --duration 30 \
+  --skip-prefill --display-mode plain --no-hw-monitor --no-resume \
+  --output ldb_lil2048_30s.json
+
+# 1B. Standard 30s Baseline — Raw LDB Default (30s, 8192 max tokens, 32K/128K x C=1,8,16,32)
+python -u llm_decode_bench.py \
+  --host 127.0.0.1 --port 15015 \
+  --contexts 32768,131072 --concurrency 1,8,16,32 \
+  --max-tokens 8192 --duration 30 \
+  --skip-prefill --display-mode plain --no-hw-monitor --no-resume \
+  --output ldb_default30s.json
+
+# 1C. Matched-to-Prior 32K Decode (20s, 256 max tokens, matches Dec 25 / Wave 9.1) + Burst/E2E
 python -u llm_decode_bench.py \
   --host 127.0.0.1 --port 15015 \
   --contexts 32768 --concurrency 1,16,32 \
@@ -187,8 +235,12 @@ python -u llm_decode_bench.py \
 
 | Suite | Wave 10B Non-F2 Logs | Wave 10B Pure-F2 Logs |
 |---|---|---|
-| **`LDB 32K` (`MTP-5`)** | [ldb_32k_w10b_nonf2_600w_oc_mtp5.log](bench/ldb_32k_w10b_nonf2_600w_oc_mtp5.log) | [ldb_32k_w10b_f2_600w_oc_mtp5.log](bench/ldb_32k_w10b_f2_600w_oc_mtp5.log) |
-| **`LDB 32K` (`MTP-7`)** | [ldb_32k_w10b_nonf2_600w_oc_mtp7.log](bench/ldb_32k_w10b_nonf2_600w_oc_mtp7.log) | [ldb_32k_w10b_f2_600w_oc_mtp7.log](bench/ldb_32k_w10b_f2_600w_oc_mtp7.log) |
+| **`v0.8.0` `lil-bench` (`30s / 2048` tok, `0–128K` `C=1..32`, `MTP-7`)** | [v080_ldb_lil2048_30s_nonf2_mtp7.log](bench/v080_ldb_lil2048_30s_nonf2_mtp7.log) | [v080_ldb_lil2048_30s_f2_mtp7.log](bench/v080_ldb_lil2048_30s_f2_mtp7.log) |
+| **`v0.8.0` LDB Default (`30s / 8192` tok, `32K/128K` `C=1/16/32`, `MTP-7`)** | [v080_ldb_default30s_nonf2_mtp7.log](bench/v080_ldb_default30s_nonf2_mtp7.log) | [v080_ldb_default30s_f2_mtp7.log](bench/v080_ldb_default30s_f2_mtp7.log) |
+| **`v0.8.0` LDB Default (`30s / 8192` tok, `32K/128K` `C=8`, `MTP-7`)** | [v080_ldb_default30s_nonf2_mtp7_c8.log](bench/v080_ldb_default30s_nonf2_mtp7_c8.log) | [v080_ldb_default30s_f2_mtp7_c8.log](bench/v080_ldb_default30s_f2_mtp7_c8.log) |
+| **`v0.8.0` LDB Default (`30s / 8192` tok, `32K` `C=1/16/32`, `MTP-5`)** | [v080_ldb_default30s_nonf2_mtp5.log](bench/v080_ldb_default30s_nonf2_mtp5.log) | [v080_ldb_default30s_f2_mtp5.log](bench/v080_ldb_default30s_f2_mtp5.log) |
+| **Matched-to-Prior `LDB 32K` (`20s / 256` tok, `MTP-5`)** | [ldb_32k_w10b_nonf2_600w_oc_mtp5.log](bench/ldb_32k_w10b_nonf2_600w_oc_mtp5.log) | [ldb_32k_w10b_f2_600w_oc_mtp5.log](bench/ldb_32k_w10b_f2_600w_oc_mtp5.log) |
+| **Matched-to-Prior `LDB 32K` (`20s / 256` tok, `MTP-7`)** | [ldb_32k_w10b_nonf2_600w_oc_mtp7.log](bench/ldb_32k_w10b_nonf2_600w_oc_mtp7.log) | [ldb_32k_w10b_f2_600w_oc_mtp7.log](bench/ldb_32k_w10b_f2_600w_oc_mtp7.log) |
 | **Cold Prefill `1K–128K`** | [prefill_w10b_nonf2_600w_oc_mtp7.log](bench/prefill_w10b_nonf2_600w_oc_mtp7.log) | [prefill_w10b_f2_600w_oc_mtp7.log](bench/prefill_w10b_f2_600w_oc_mtp7.log) |
 | **Cold Prefill `256K–512K`** | [prefill_long_w10b_nonf2_600w_oc_mtp7.log](bench/prefill_long_w10b_nonf2_600w_oc_mtp7.log) | [prefill_long_w10b_f2_600w_oc_mtp7.log](bench/prefill_long_w10b_f2_600w_oc_mtp7.log) |
 | **`--suite lil` KLD (`4,416` probes)** | [kld_lil_w10b_nonf2_600w_oc_mtp7_vs_main.log](bench/kld_lil_w10b_nonf2_600w_oc_mtp7_vs_main.log) | [kld_lil_w10b_f2_600w_oc_mtp7_vs_main.log](bench/kld_lil_w10b_f2_600w_oc_mtp7_vs_main.log) |
