@@ -102,6 +102,17 @@ Full cross-release tables, latencies, KLD splits, and scrubbed logs live in **[B
 | **Fidelity (`--suite lil` `ood15` `KL_tail`)** | **`0.00975`** (`Top-5 100%`) | **`0.00864`** (`Top-5 100%`) | Lower KLD |
 | **Estonia `134K` (`20@C=16`, `seed=42`)** | **`20/20` (`100%`)** | **`20/20` (`100%`)** | `0` errors · `0` Xids |
 
+### E. Power & Thermals (`600W OC`, `+900 MHz` Curve, `2,842 MHz` Peak, Per GPU)
+
+| Workload (`600W OC`, per GPU) | Non-F2 (`avg` / `peak` / `max °C`) | Pure-F2 (`avg` / `peak` / `max °C`) | Pure-F2 vs. Non-F2 |
+|---|---:|---:|---:|
+| **Decode `MTP-7`** *(active `>120W` avg)* | **`299.4 W`** (`336.2 W` act) / `418.5 W` / `63°C` | **`374.6 W`** (`406.4 W` act) / `509.0 W` / `71°C` | `+75.2 W` / `+8°C` |
+| **Decode `MTP-5`** *(active `>120W` avg)* | **`293.1 W`** (`335.9 W` act) / `416.9 W` / `61°C` | **`369.6 W`** (`401.3 W` act) / `508.9 W` / `68°C` | `+76.5 W` / `+7°C` |
+| **Tetris Codegen (`1×`)** | **`333.3 W`** / `353.9 W` / `66°C` | **`389.4 W`** / `421.5 W` / `73°C` | `+56.1 W` / `+7°C` |
+| **Cold Prefill (`1K–256K/512K`)** | **`275.1 W`** (`333.5 W` act) / `604.1 W` / `76°C` | **`320.9 W`** (`351.6 W` act) / `601.9 W` / `81°C` | `+45.8 W` / `+5°C` |
+
+*Decode and codegen stay well below `525 W/GPU` on both variants; only `128K+` cold prefill bursts touch the `600 W` cap.*
+
 ### Choosing a Variant
 - **Pick Native MXFP4 (`Non-F2`, `9.20M` KV)** for peak single-user speed (`377 tok/s` `8192`-tok / `437 tok/s` `256`-tok, `913.5 tok/s` Tetris peak), lowest power/thermals (`~295 W`, `61–63°C`), and fastest cold prefill (`74.6K tok/s` at `128K`).
 - **Pick Lossless Pure-F2 (`25.41M` KV)** for **`2.76×` static KV capacity**, `1,791` prefix snapshots, heavy multi-agent `C=32` long-context bursts (`2,322 tok/s` burst without snapshot eviction pressure), and flat `512K` prefill (`63.6K tok/s`).

@@ -174,9 +174,18 @@ Measured immediately after `32K` LDB at `600W OC` (`C=1`, `MTP-7` boot). **Clien
 | **Wave 10B Non-F2 (`MTP-7`)** | **`20 / 20` (`100.0%`)** | `0 / 0` | `779.9` | `0.360 s` | `147.3` | `147.5` |
 | **Wave 10B Pure-F2 (`MTP-7`)** | **`20 / 20` (`100.0%`)** | `0 / 0` | `854.8` | `0.158 s` | `145.2` | `145.6` |
 
-### Power, Thermals, and Reliability (`600W OC`)
-- **Non-F2 (per GPU):** Decode `MTP-5` `293.1 W` avg (`61°C` max), Decode `MTP-7` `299.4 W` avg (`63°C` max), Prefill `275.1 W` avg (`604.1 W` peak, `76°C` max), Tetris `333.3 W` avg (`66°C` max).
-- **Pure-F2 (per GPU):** Decode `MTP-5` `369.6 W` avg (`68°C` max), Decode `MTP-7` `374.6 W` avg (`71°C` max), Prefill `320.9 W` avg (`601.9 W` peak, `81°C` max), Tetris `389.4 W` avg (`73°C` max).
+### Power, Thermals, and Reliability (`600W OC`, `+900 MHz` Curve, `2,842 MHz` Peak)
+
+Recorded at 1 Hz per GPU across all four Wave 10B qualification workloads (`active` excludes `<120 W` inter-phase idle gaps):
+
+| Workload (`600W OC`, per GPU) | Non-F2 Avg (`Active`) | Non-F2 Peak / Max Temp | Pure-F2 Avg (`Active`) | Pure-F2 Peak / Max Temp |
+|---|---:|---:|---:|---:|
+| **Decode `MTP-7`** | **`299.4 W`** (`336.2 W`) | `418.5 W` / `63°C` | **`374.6 W`** (`406.4 W`) | `509.0 W` / `71°C` |
+| **Decode `MTP-5`** | **`293.1 W`** (`335.9 W`) | `416.9 W` / `61°C` | **`369.6 W`** (`401.3 W`) | `508.9 W` / `68°C` |
+| **Tetris Codegen (`1×`)** | **`333.3 W`** (`334.2 W`) | `353.9 W` / `66°C` | **`389.4 W`** (`389.4 W`) | `421.5 W` / `73°C` |
+| **Cold Prefill (`1K–256K/512K`)** | **`275.1 W`** (`333.5 W`) | `604.1 W` / `76°C` | **`320.9 W`** (`351.6 W`) | `601.9 W` / `81°C` |
+
+- **Headroom:** Decode and codegen peak at `418.5 W` (Non-F2) and `509.0 W` (Pure-F2) per GPU, staying below the `525 W OC` daily profile; only `128K+` cold prefill bursts touch the `600 W` cap.
 - **Reliability:** `XID_DELTA=0`, `FAILURES=0` across both exports and all qualification suites.
 
 ---
