@@ -126,6 +126,6 @@ CORE_PATH=<CORE_PATH> DRAFTS=7 ./scripts/serve-nonf2.sh     # or DRAFTS=5 / serv
 ## Credits
 
 - **NVIDIA Hyperflare Team (`NVIDIA/hyperflare-inference`):** For the `Hyperflare v0.8.0` runtime, CUDA graph scheduler, VMM memory subsystem, and upstream review.
-- **Local Inference Lab (`local-inference-lab/flashinfer`, `local-inference-lab/hyperflare-recipes` — `@fester`, `@voipmonitor`, and contributors):** For the SM120a `b12x` kernels, `DeepSeek-V4.1-Flash` recipes, Elastic Scratch VMM exploration, `lil-bench` (`llm-inference-bench`), `--suite lil` KLD suite, and `Estonia 134K` coherence benchmarks.
+- **Local Inference Lab (`local-inference-lab/flashinfer`, `local-inference-lab/hyperflare-recipes` — `@fester`(`@voipmonitor`) and contributors):** For the SM120a `b12x` kernels, `DeepSeek-V4.1-Flash` recipes, Elastic Scratch VMM exploration, `lil-bench` (`llm-inference-bench`), `--suite lil` KLD suite, and `Estonia 134K` coherence benchmarks.
 - **DeepSeek & NVIDIA:** For `DeepSeek-V4.1-Flash-1214` and the MXFP4 / Engram checkpoint release.
 - **Local Inference Lab Community:** For benchmarking feedback, testing, and SM120 `TP=3` profiling discussions.
