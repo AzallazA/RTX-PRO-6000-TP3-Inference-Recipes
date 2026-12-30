@@ -1,0 +1,61 @@
+╭──────────────────────────── NVIDIA P2P Override ─────────────────────────────╮
+│ Effective: yes                                                               │
+│ Configured file: yes (/etc/modprobe.d/nvidia-p2p-override.conf)              │
+│ Runtime: ForceP2P=0x11; RMForceP2PType=1; RMPcieP2PType=2;                   │
+│ GrdmaPciTopoCheckOverride=1; EnableResizableBar=1; DmaRemapPeerMmio=1        │
+╰──────────────────────────────────────────────────────────────────────────────╯
+╭─────────────────────────────── Configuration ────────────────────────────────╮
+│ LLM Inference Benchmark                                                      │
+│ Model: DeepSeek-V4.1-Flash @ 127.0.0.1:15019                                 │
+│ Decode concurrency: [1, 2, 4, 8, 16, 32, 64, 128]                            │
+│ Decode contexts: ['0', '16k', '32k', '64k', '128k']                          │
+│ Decode: skipped (--prefill-only) | Max tokens: 8192                          │
+│ Pre-decode warmup: C=1 max-runnable context for 3s                           │
+│ Exact-loop guard: enabled | Output preview: unavailable in plain mode        │
+│ Prefill-only: standalone cold profile (auto) | Sustained decode: 0 cells     │
+╰──────────────────────────────────────────────────────────────────────────────╯
+Engine: Flare (detected from metrics)  Models: ['DeepSeek-V4.1-Flash']
+KV cache budget (Flare metrics): 25,350,528 tokens
+Model context length: 1,048,320 tokens
+Prefill tests: standalone cold profile ['1k', '2k', '4k', '6k', '8k', '32k', 
+'64k', '128k']
+Calibrating padding text (run=fliirsopnrxa, up to 128k)...
+  Token targeting: single-point estimate from 8k (use --token-targeting exact 
+for /tokenize binary search)
+  Calibrated: 6.35 chars/token, wrapper=137 tok (cached, source=8k)
+  1k: 5,531 chars (1,020 tokens)
+  2k: 12,084 chars (2,045 tokens)
+  4k: 25,070 chars (4,093 tokens)
+  6k: 38,119 chars (6,141 tokens)
+  8k: 51,123 chars (8,189 tokens)
+  32k: 207,363 chars (32,764 tokens)
+  64k: 415,621 chars (65,531 tokens)
+  128k: 832,259 chars (131,066 tokens)
+Done.
+
+
+
+llm-decode-bench v0.9.2
+Prefill Speed (C=1, client ISL / TTFT)                                          
+                                                                                
+                                      Client                   PCIe rx/tx       
+  Context    Tokens   TTFT (s)         tok/s   Server tok/s           avg    N  
+ ────────────────────────────────────────────────────────────────────────────── 
+  1k          1,022       0.09        11,949    12,509 (11)             —   11  
+  2k          2,047       0.10        19,620    20,447 (11)             —   11  
+  4k          4,095       0.13        30,711    31,825 (11)             —   11  
+  6k          6,143       0.16        38,391    39,527 (11)             —   11  
+  8k          8,191       0.16        49,838    51,322 (11)             —   11  
+  32k        32,766       0.51        64,303     65,115 (7)             —    7  
+  64k        65,533       0.99        66,286     66,789 (7)             —    7  
+  128k      131,068       1.97        66,404     66,793 (5)             —    5  
+                                                                                
+Client tok/s = prompt_tokens / TTFT. Integrated scout rows come from the 
+prefix-cache scout request that decode needs anyway. Server tok/s is optional 
+Prometheus validation when the engine exports prefill counters and the exact 
+counter delta is uncontaminated; for vLLM this uses newly computed KV tokens and
+for HyperFlare/Helios this uses cold prefill tokens divided by non-speculative 
+GPU replay time.
+
+
+Results saved to <BENCH_OUTPUT_JSON>

@@ -1,0 +1,104 @@
+╭──────────────────────────── NVIDIA P2P Override ─────────────────────────────╮
+│ Effective: yes                                                               │
+│ Configured file: yes (/etc/modprobe.d/nvidia-p2p-override.conf)              │
+│ Runtime: ForceP2P=0x11; RMForceP2PType=1; RMPcieP2PType=2;                   │
+│ GrdmaPciTopoCheckOverride=1; EnableResizableBar=1; DmaRemapPeerMmio=1        │
+╰──────────────────────────────────────────────────────────────────────────────╯
+╭─────────────────────────────── Configuration ────────────────────────────────╮
+│ LLM Inference Benchmark                                                      │
+│ Model: DeepSeek-V4.1-Flash @ 127.0.0.1:15019                                 │
+│ Decode concurrency: [1, 8, 16, 32]                                           │
+│ Decode contexts: ['32k', '128k']                                             │
+│ Duration: 30.0s per decode test | Max tokens: 8192                           │
+│ Pre-decode warmup: C=1 max-runnable context for 3s                           │
+│ Exact-loop guard: enabled | Output preview: unavailable in plain mode        │
+│ Prefill: skipped | Sustained decode: 8 cells                                 │
+╰──────────────────────────────────────────────────────────────────────────────╯
+Engine: Flare (detected from metrics)  Models: ['DeepSeek-V4.1-Flash']
+KV cache budget (Flare metrics): 25,350,528 tokens
+Model context length: 1,048,320 tokens
+Prefill tests: skipped
+Calibrating padding text (run=epjqcqqljsdv, up to 128k)...
+  Token targeting: single-point estimate from 8k (use --token-targeting exact 
+for /tokenize binary search)
+  Calibrated: 6.35 chars/token, wrapper=137 tok (cached, source=8k)
+  32k: 207,357 chars (32,766 tokens)
+  128k: 832,259 chars (131,068 tokens)
+Done.
+
+
+
+llm-decode-bench v0.9.2
+╭────────────────────────────────── Phase 2 ───────────────────────────────────╮
+│ Sustained Decode                                                             │
+│ Steady-state decode throughput after the engine has admitted the requested   │
+│ concurrency and passed warmup. Use this as the main tuning/regression signal │
+│ for kernels, NCCL, DCP, MTP, and scheduler changes.                          │
+╰──────────────────────────────────────────────────────────────────────────────╯
+Aggregate tok/s  + TTFT/ITL                      
+╭────────────┬───────┬────────┬────────┬────────╮
+│ ctx \ conc │     1 │      8 │     16 │     32 │
+├────────────┼───────┼────────┼────────┼────────┤
+│ 32k        │ 351.1 │ 1227.9 │ 1735.5 │ 2401.4 │
+│            │  68/3 │   54/7 │   76/9 │ 216/13 │
+│ 128k       │ 352.2 │ 1203.0 │ 1731.9 │ 2387.1 │
+│            │  15/3 │   79/7 │  195/9 │ 606/13 │
+╰────────────┴───────┴────────┴────────┴────────╯
+Sustained Decode: aggregate tok/s uses OpenAI stream usage by default 
+(continuous completion_tokens when the server supports it). Prometheus is kept 
+as validation/scheduler data.
+Aggregate source(s): openai_continuous_usage
+Per-Request tok/s                            
+╭────────────┬───────┬───────┬───────┬──────╮
+│ ctx \ conc │     1 │     8 │    16 │   32 │
+├────────────┼───────┼───────┼───────┼──────┤
+│ 32k        │ 351.1 │ 153.5 │ 108.5 │ 75.0 │
+│ 128k       │ 352.2 │ 150.4 │ 108.2 │ 74.6 │
+╰────────────┴───────┴───────┴───────┴──────╯
+Client request latency: p50 / p90 ms          
+╭────────────┬─────────────┬─────┬─────┬─────╮
+│ ctx \ conc │           1 │   8 │  16 │  32 │
+├────────────┼─────────────┼─────┼─────┼─────┤
+│ 32k        │ 22.9k/22.9k │ —/— │ —/— │ —/— │
+│ 128k       │ 23.0k/23.0k │ —/— │ —/— │ —/— │
+╰────────────┴─────────────┴─────┴─────┴─────╯
+Aggregate cells show dim detail as TTFT ms / ITL ms for the same ctx/conc 
+coordinate. ITL is computed from observed generated tokens, including streams 
+stopped at the measurement boundary; a missing ITL means no stream produced at 
+least two measured output tokens. Per-request tok/s and request latency are 
+shown in separate per-cell matrices. Completion/sample counts and full 
+request-level distributions remain in JSON under request_samples.
+Sustained mode: client latency metrics explain request UX variance; aggregate 
+tok/s remains the primary throughput signal. 
+ITL=(last_token_time-first_token_time)/(output_tokens-1), user tok/s=1/ITL.
+
+╭────────────────────────────────── Phase 3 ───────────────────────────────────╮
+│ Burst / E2E Decode                                                           │
+│ Not run. Re-run with --run-burst to append a finite client-facing request    │
+│ burst after Sustained Decode. This is intentionally disabled by default      │
+│ because it adds another full decode matrix.                                  │
+╰──────────────────────────────────────────────────────────────────────────────╯
+
+╭────────────────────────────── Primary Summary ───────────────────────────────╮
+│ Primary matrices repeated last so the important numbers are visible without  │
+│ scrolling back through diagnostics.                                          │
+╰──────────────────────────────────────────────────────────────────────────────╯
+Aggregate decode tok/s                           
+╭────────────┬───────┬────────┬────────┬────────╮
+│ ctx \ conc │     1 │      8 │     16 │     32 │
+├────────────┼───────┼────────┼────────┼────────┤
+│ 32k        │ 351.1 │ 1227.9 │ 1735.5 │ 2401.4 │
+│ 128k       │ 352.2 │ 1203.0 │ 1731.9 │ 2387.1 │
+╰────────────┴───────┴────────┴────────┴────────╯
+Flare decode verif/s (accept len)                                      
+╭────────────┬──────────────┬─────────────┬─────────────┬─────────────╮
+│ ctx \ conc │            1 │           8 │          16 │          32 │
+├────────────┼──────────────┼─────────────┼─────────────┼─────────────┤
+│ 32k        │ 149.7 (2.34) │ 67.9 (2.35) │ 50.9 (2.29) │ 39.2 (2.21) │
+│ 128k       │ 147.9 (2.38) │ 68.9 (2.29) │ 49.3 (2.29) │ 37.1 (2.21) │
+╰────────────┴──────────────┴─────────────┴─────────────┴─────────────╯
+verif/s = Flare verification graphs executed per second (batch-level verifier 
+steps/s, independent of MTP acceptance). (accept len) = committed tokens per 
+drafted request round.
+
+Results saved to <BENCH_OUTPUT_JSON>

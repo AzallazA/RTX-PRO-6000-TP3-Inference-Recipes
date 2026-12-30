@@ -1,0 +1,45 @@
+DeepSeek-V4.1-Flash-1214 — Wave 12.1 (v0.8.0) TP=3 / DCP=3 Patch Manifest
+========================================================================
+
+Pinned Upstream Base Commits
+----------------------------
+local-inference-lab/hyperflare-recipes
+  Upstream remote : https://github.com/local-inference-lab/hyperflare-recipes.git
+  Base commit     : 02f3c60f5ad0c2100998118465c1cd153e12b087 (merge-base with upstream/main)
+  Patch file      : patches/hyperflare-recipes-wave12_1.patch
+  Diff summary    :  72 files changed, 47095 insertions(+), 1782 deletions(-)
+  SHA-256         : aabf5124001c1a50bead60694ea87b98d592dba2ea0251454375e464bf8dcaa1
+
+local-inference-lab/flashinfer
+  Upstream remote : https://github.com/local-inference-lab/flashinfer.git
+  Base commit     : 5c91d2427532c145ba40ab4b87d115b28ee61785 (merge-base with upstream/main)
+  Patch file      : patches/flashinfer-wave12_1.patch
+  Diff summary    :  130 files changed, 151072 insertions(+), 10942 deletions(-)
+  SHA-256         : c91fb5c831a660c2274ee333c6815e5478bd082d69dc56833bf3884d2f08b3f5
+
+NVIDIA/hyperflare-inference (v0.8.0 Runtime Patch)
+  Upstream remote : https://github.com/NVIDIA/hyperflare-inference.git
+  Base commit     : 73a95ac8c240535f869a648079dcdf17b6620189 (tag v0.8.0)
+  Patch file      : patches/hyperflare-inference-v080-wave12_1.patch
+  Diff summary    :  142 files changed, 52755 insertions(+), 2274 deletions(-)
+  SHA-256         : a63ec6b10e6316ec97201224a62def777d2db7531ad7b2c639bffb8c6bb47d07
+  Notes           : Extends the v0.8.0 runtime stack with safe-first KV page
+                    allocation under capture-scratch lending, bounded-delta
+                    packed terminal prefill into safe scratch, uncensored
+                    conditional-tail speculative forecasting with mid-depth
+                    oscillation removal, zero-draft confidence-observation skip,
+                    --no-reserve-kv-codec-sms (188-SM full-grid decode/prefill),
+                    and Helios host-pipeline overlap (disjoint-slot Init/Restore/
+                    Snapshot pipelining, event-pipelined post-anchor speculative
+                    Discovery, and deferred post-launch streaming/metrics).
+                    Verified via git apply --check, release build, flare inspect
+                    on both Wave 12.1 cores (gb202-tp3-202612300123 Non-F2 and
+                    gb202-tp3-202612300241 Pure-F2), live-silicon 600W OC MTP-7
+                    and MTP-5 qualification across both cores (XID_DELTA=0), and
+                    export-matched 3-GPU SASS/CUPTI kernel parity testing.
+
+Verification
+------------
+All three patches in this directory passed `git apply --check` against clean
+archives of their respective upstream base commits above and contain zero local
+host paths.

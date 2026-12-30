@@ -1,0 +1,77 @@
+╭──────────────────────────── NVIDIA P2P Override ─────────────────────────────╮
+│ Effective: yes                                                               │
+│ Configured file: yes (/etc/modprobe.d/nvidia-p2p-override.conf)              │
+│ Runtime: ForceP2P=0x11; RMForceP2PType=1; RMPcieP2PType=2;                   │
+│ GrdmaPciTopoCheckOverride=1; EnableResizableBar=1; DmaRemapPeerMmio=1        │
+╰──────────────────────────────────────────────────────────────────────────────╯
+╭─────────────────────────────── Configuration ────────────────────────────────╮
+│ Estonia Long-Context Chain Test                                              │
+│ Model: DeepSeek-V4.1-Flash @ 127.0.0.1:15019                                 │
+│ Prompt: profile:estonia                                                      │
+│ Concurrency: 16                                                              │
+│ Measured runs: 20 | Max tokens: 40000                                        │
+│ Scoring: PASS / DECOY / NOT_STATED / FAIL asserted country (expected         │
+│ Estonia)                                                                     │
+│ Sampling: seed 42 + run index | Watchdog: stall 600s, wall-clock off         │
+╰──────────────────────────────────────────────────────────────────────────────╯
+
+╭────────────────────────────── Completion Stats ──────────────────────────────╮
+│ Estonia Long-Context Chain Test                                              │
+│ The same 700k-character packet is resampled N times. The model must follow a │
+│ six-hop cross-reference chain past planted decoys and name the vendor's      │
+│ country. Wrong answers split into DECOY (took the planted country),          │
+│ NOT_STATED (gave up) and FAIL; incomplete streams are reported separately.   │
+│ Built-in profile run at fixed concurrency C=16.                              │
+╰──────────────────────────────────────────────────────────────────────────────╯
+Profile                                                       
+╭────────────────┬───────────────────────────────────────────╮
+│ field          │ value                                     │
+├────────────────┼───────────────────────────────────────────┤
+│ profile        │ estonia                                   │
+│ prompt         │ profile:estonia                           │
+│ prompt chars   │ 707,468                                   │
+│ requested runs │ 20                                        │
+│ concurrency    │ 16                                        │
+│ max tokens     │ 40000                                     │
+│ scoring        │ country_exact                             │
+│ expected       │ Estonia                                   │
+│ prompt sha256  │ 8c045ba5e8299b25                          │
+│ prefill scout  │ 134,187 prompt tok / 1.93s = 69,663 tok/s │
+╰────────────────┴───────────────────────────────────────────╯
+Concurrency Results                                                             
+╭────┬────────┬───────────┬──────┬─────────┬──────────┬──────────┬─────────┬───╮
+│ p… │ done/… │     score │ sta… │ output… │ output … │ aggrega… │ avg re… │ … │
+├────┼────────┼───────────┼──────┼─────────┼──────────┼──────────┼─────────┼───┤
+│ 16 │  20/20 │ PASS 20 … │ ★★★… │     662 │      849 │    159.2 │     4.4 │ … │
+╰────┴────────┴───────────┴──────┴─────────┴──────────┴──────────┴─────────┴───╯
+Selected C=16                                    
+╭────────────────────────────┬──────────────────╮
+│ metric                     │            value │
+├────────────────────────────┼──────────────────┤
+│ completed                  │            20/20 │
+│ score                      │ PASS 20 / FAIL 0 │
+│ stars                      │    ★★★★★★★★★★ 👍 │
+│ pass rate                  │   100.0% (20/20) │
+│ hit max_tokens             │                0 │
+│ completion tokens avg      │              669 │
+│ completion tokens p50      │              662 │
+│ completion tokens p90      │              849 │
+│ completion tokens p99      │              952 │
+│ elapsed avg                │             4.4s │
+│ TTFT avg                   │            0.18s │
+│ aggregate gen tok/s        │            159.2 │
+│ mean per-request gen tok/s │            162.3 │
+╰────────────────────────────┴──────────────────╯
+Interpretation: PASS means the country the visible answer asserts is the 
+expected one (an explicit 'Final answer:' line wins; otherwise the last line 
+that names a country). Countries mentioned only as a negated contrast ('not 
+Latvia') or in a parenthetical aside do not count. DECOY = the model committed 
+to the planted wrong country; NOT_STATED = the model said the packet does not 
+contain the answer (gave up); AMBIG = one conclusion line asserts two countries 
+(scored wrong, review manually); FAIL = another country or no country at all. 
+TRUNC/STALL/TIMEOUT (⊘) never produced a visible answer and are runtime 
+artifacts, reported separately from wrong answers. Private reasoning is never 
+scored. Quality bar: ★=PASS, ✕=wrong, ⊘=incomplete.
+
+Results saved to <BENCH_OUTPUT_JSON>
+json
